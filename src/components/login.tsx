@@ -2,11 +2,20 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {AuthSupport} from './auth-support';
 import {Brand,Mark} from './brand';
+import {AuthFrame} from './auth-frame';
 import {api,errorMessage} from '@/lib/client';
 type RequestData={id:string;number:number;qr:string;expiresAt:string;product:string;returnDomain?:string};
 export function Login({intent='service'}:{intent?:'account'|'service'|'staff'}){
  const [tab,setTab]=useState<'qr'|'pc'>(intent!=='service'?'pc':'qr');const [request,setRequest]=useState<RequestData|null>(null);
  const [status,setStatus]=useState('pending');const [seconds,setSeconds]=useState(60);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+ const [checkingSession,setCheckingSession]=useState(intent==='staff');
+ useEffect(()=>{
+  if(intent!=='staff')return;
+  let active=true;
+  void api<{redirect:string}>('login/staff',{}).then(result=>{if(active)window.location.replace(result.redirect);})
+   .catch(()=>{if(active)setCheckingSession(false);});
+  return()=>{active=false;};
+ },[intent]);
  const creating=useRef(false);const mounted=useRef(true);
  const create=useCallback(async()=>{
   if(creating.current)return;creating.current=true;setError('');setStatus('pending');setRequest(null);
@@ -35,6 +44,7 @@ export function Login({intent='service'}:{intent?:'account'|'service'|'staff'}){
   const response=await startAuthentication({optionsJSON:options});const result=await api<{redirect:string}>('login/verify',{response});window.location.assign(result.redirect);
  }catch(e){setError(errorMessage(e));}finally{setBusy(false);}}
  const product=request?.product||'Signal.';
+ if(checkingSession)return <AuthFrame centered><h1>管理画面へ移動しています</h1><p role="status">このブラウザの本人確認を確認しています</p></AuthFrame>;
  return <main className="reference-login">
   <section className="reference-sidebar" aria-labelledby="login-title">
    <header className="reference-brand"><Brand/></header>

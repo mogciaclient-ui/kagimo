@@ -37,7 +37,7 @@ test('owner manages plans and scope changes take effect on the next API request'
 test('manager can authenticate with a real passkey while employee and plan settings stay hidden',async({page,context})=>{
  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
  await page.goto('/invite#token=e2e-manager-registration');await page.getByRole('button',{name:'スマホを使えない場合（このPCかセキュリティキーで登録）'}).click();await page.getByRole('button',{name:'この端末を登録',exact:true}).click();await expect(page.getByRole('heading',{name:'登録できました'})).toBeVisible();
- await page.goto('/login?intent=staff');await page.getByRole('button',{name:'パスキーでログイン'}).click();await expect(page).toHaveURL(/\/staff$/);await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();await expect(page.getByRole('button',{name:'MOGCIAの社員',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'プランの設定',exact:true})).toHaveCount(0);
+ await page.goto('/login?intent=staff');await expect(page).toHaveURL(/\/staff$/);await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();await expect(page.getByRole('button',{name:'MOGCIAの社員',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'プランの設定',exact:true})).toHaveCount(0);
 });
 test('plan defaults are editable per company and retirement leaves existing contracts unchanged',async({playwright,page,context})=>{
  const owner=await staff(playwright,'e2e-staff-1');await owner.post('/api/staff/plans',{data:{productId:'signal',name:'初期値テスト',defaultLimits:{sns_accounts:7},isActive:true}});

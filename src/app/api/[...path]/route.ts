@@ -50,6 +50,11 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
  }
  const ua=req.headers.get('user-agent')||'';
  if(path==='health' && method==='GET') {await query('SELECT 1');return json({ready:true});}
+ if(path==='login/staff' && method==='POST') {
+  await rateLimit(`staff-continue:${ip(req)}`,30,60);
+  const s=await session(false,true);
+  return json({redirect:await staffRedirect(s.user_id,s.credential_id,new Date(s.auth_at))});
+ }
  if(path==='login/create' && method==='POST') {
   await rateLimit(`create:${ip(req)}`,30,60);
   const browser=await browserSecret();const token=secret();const numbers=numberChoices();
@@ -129,7 +134,13 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
    await audit('login.approved',result.userId,result.context.requestId,undefined,req);
    return json({ok:true});
   }
-  if(result.context.intent==='staff')return json({redirect:await staffRedirect(result.userId,result.credentialId)});
+  if(result.context.intent==='staff'){
+   const redirect=await staffRedirect(result.userId,result.credentialId);
+   const mobile=/iPhone|iPad|Android/.test(ua);
+   const allowed=await query(`SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=$1 AND m.status='active' AND o.status='active' AND (o.auth_policy='all' OR $2) LIMIT 1`,[result.userId,mobile]);
+   if(allowed.rowCount)await createSession(result.userId,result.credentialId,ua,mobile?'mobile':'pc');
+   return json({redirect});
+  }
   const accountMobile=result.context.intent==='account'&&/iPhone|iPad|Android/.test(ua);
   const allowed=(await query(`SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id
    WHERE m.user_id=$1 AND m.status='active' AND o.status='active' AND (o.auth_policy='all' OR $2) LIMIT 1`,[result.userId,accountMobile])).rowCount;

@@ -45,7 +45,7 @@ test('registered staff passkey exchanges once into a separate admin session',asy
  let exchangeToken='';page.on('request',request=>{if(request.url().endsWith('/api/staff/exchange'))exchangeToken=request.postDataJSON().token;});
  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
  await page.goto('/invite#token=e2e-staff-registration');await page.getByRole('button',{name:'スマホを使えない場合（このPCかセキュリティキーで登録）'}).click();await page.getByRole('button',{name:'この端末を登録',exact:true}).click();await expect(page.getByRole('heading',{name:'登録できました'})).toBeVisible();
- await page.goto('/login?intent=staff');await page.getByRole('button',{name:'パスキーでログイン'}).click();await expect(page).toHaveURL(/\/staff$/);await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();
+ await page.goto('/login?intent=staff');await expect(page).toHaveURL(/\/staff$/);await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();
  expect(exchangeToken).toBeTruthy();expect((await page.request.post('/api/staff/exchange',{headers:{Origin:base},data:{token:exchangeToken}})).status()).toBe(401);
  const cookies=await context.cookies();expect(cookies.some(c=>c.name==='kg_staff'&&c.httpOnly)).toBeTruthy();
 });

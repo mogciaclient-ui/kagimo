@@ -28,13 +28,14 @@ async function handle(req:NextRequest){
   const token=secret();await transaction(async db=>{
    const row=(await db.query(`DELETE FROM staff_exchanges WHERE token_hash=$1 AND expires_at>now() RETURNING *`,[hash(body.token)])).rows[0];assert(row,'確認の有効期限が切れました',401);
    assert((await db.query(`SELECT 1 FROM staff f JOIN users u ON u.id=f.user_id JOIN credentials c ON c.user_id=u.id WHERE f.user_id=$1 AND c.id=$2 AND f.status='active' AND f.role IN ('owner','manager','support','viewer') AND u.status='active' AND c.revoked_at IS NULL`,[row.user_id,row.credential_id])).rowCount,'利用できません',403);
-   await db.query('INSERT INTO staff_sessions(token_hash,user_id,credential_id) VALUES($1,$2,$3)',[hash(token),row.user_id,row.credential_id]);
+   assert(Date.now()-new Date(row.auth_at).getTime()<600000,'もう一度本人確認してください',401);
+   await db.query('INSERT INTO staff_sessions(token_hash,user_id,credential_id,auth_at) VALUES($1,$2,$3,$4)',[hash(token),row.user_id,row.credential_id,row.auth_at]);
   });
   (await cookies()).set('kg_staff',token,{httpOnly:true,secure:adminOrigin.startsWith('https:'),sameSite:'strict',path:'/',maxAge:14400});return json({ok:true});
  }
  const s=await staffSession(false,false,path[0]!=='me');const scope=staffScope(s);
  const record=async(action:string,org:string|null,target:string|null,before:unknown=null,after:unknown=null)=>{await query('INSERT INTO audit_logs(action,user_id,organization_id,target,before_value,after_value) VALUES($1,$2,$3,$4,$5,$6)',[action,s.user_id,org,target,JSON.stringify(before),JSON.stringify(after)]);};
- if(path[0]==='me')return json({name:s.name,role:s.role,products:s.products,loginURL:`${origin}/login?intent=staff`});
+ if(path[0]==='me')return json({name:s.name,role:s.role,products:s.products,authAt:s.auth_at,loginURL:`${origin}/login?intent=staff`});
  if(path[0]==='logout'&&req.method==='POST'){await query('UPDATE staff_sessions SET revoked_at=now() WHERE id=$1',[s.id]);(await cookies()).delete('kg_staff');return json({ok:true});}
  if(path[0]==='catalog')return json({products:(await query('SELECT id,name,admin_url FROM products WHERE ($1::text[] IS NULL OR id=ANY($1)) ORDER BY name',[scope])).rows,definitions:(await query('SELECT * FROM entitlement_definitions WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY sort_order,key',[scope])).rows,plans:(await query('SELECT * FROM plans WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY name',[scope])).rows});
  if(path[0]==='plans'){

@@ -7,6 +7,7 @@ const db=new PGlite('.local/e2e-db',{extensions:{pgcrypto}});
 await db.exec(await readFile('db/001-init.sql','utf8'));
 await db.exec(await readFile('db/002-contracts.sql','utf8'));
 await db.exec(await readFile('db/003-contracts-step2.sql','utf8'));
+await db.exec(await readFile('db/004-staff-auth-time.sql','utf8'));
 const {rows}=await db.query<{id:string}>('INSERT INTO organizations(name) VALUES($1) RETURNING id',['MOGCIA']);
 await db.query(`INSERT INTO invitations(organization_id,name,email,roles,is_admin,token_hash) VALUES($1,'山田 太郎','taro@example.com','{"signal":"owner"}',true,$2)`,[rows[0].id,hash('e2e-invitation-only-not-for-production')]);
 await db.query(`INSERT INTO invitations(organization_id,name,email,roles,token_hash) VALUES($1,'登録確認','enrollment-check@example.com','{"signal":"viewer"}',$2)`,[rows[0].id,hash('e2e-enrollment-session')]);
@@ -23,7 +24,11 @@ for(const [index,role,status] of [[1,'owner','active'],[2,'viewer','active'],[3,
  await db.query('INSERT INTO staff(user_id,role,status) VALUES($1,$2,$3)',[user,role,status]);
  await db.query('INSERT INTO staff_sessions(user_id,credential_id,token_hash) VALUES($1,$2,$3)',[user,credential,hash(`e2e-staff-${index}`)]);
 }
+await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[rows[0].id,staffIds.viewer2.user]);
+await db.query("INSERT INTO invitations(organization_id,email,name,roles,reset_user_id,token_hash) VALUES($1,'staff2@example.com','社員2','{}',$2,$3)",[rows[0].id,staffIds.viewer2.user,hash('e2e-direct-staff-registration')]);
 const owner=staffIds.owner1;
+for(const [token,age] of [['e2e-main-fresh','2 minutes'],['e2e-main-stale','11 minutes']])await db.query("INSERT INTO sessions(token_hash,user_id,credential_id,device_name,kind,expires_at,auth_at) VALUES($1,$2,$3,'fixture','pc',now()+interval '1 hour',now()-$4::interval)",[hash(token),owner.user,owner.credential,age]);
+
 await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[rows[0].id,owner.user]);
 await db.query("INSERT INTO staff_sessions(user_id,credential_id,token_hash,auth_at) VALUES($1,$2,$3,now()-interval '20 minutes')",[owner.user,owner.credential,hash('e2e-staff-stale')]);
 await db.query("INSERT INTO staff_sessions(user_id,credential_id,token_hash,created_at) VALUES($1,$2,$3,now()-interval '5 hours')",[owner.user,owner.credential,hash('e2e-staff-absolute')]);
