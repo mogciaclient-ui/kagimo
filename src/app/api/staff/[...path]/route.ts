@@ -11,6 +11,7 @@ import {assert,hash,secret,HttpError,origin} from '@/lib/core';
 import {adminOrigin,staffSession} from '@/lib/staff-auth';
 import {validateLimits} from '@/lib/contracts';
 import {sendInvitation} from '@/lib/mail';
+import {readSignalManagement} from '@/lib/signal-management';
 export const dynamic='force-dynamic';
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const uuid=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
@@ -36,6 +37,19 @@ async function handle(req:NextRequest){
  const s=await staffSession(false,false,path[0]!=='me');const scope=staffScope(s);
  const record=async(action:string,org:string|null,target:string|null,before:unknown=null,after:unknown=null)=>{await query('INSERT INTO audit_logs(action,user_id,organization_id,target,before_value,after_value) VALUES($1,$2,$3,$4,$5,$6)',[action,s.user_id,org,target,JSON.stringify(before),JSON.stringify(after)]);};
  if(path[0]==='me')return json({name:s.name,role:s.role,products:s.products,authAt:s.auth_at,loginURL:`${origin}/login?intent=staff`});
+ if(path[0]==='signal'&&path[1]==='organizations'&&path.length<=3){
+  authorizeStaff(s,'read','signal');
+  const detail=Boolean(path[2]);assert(req.method===(detail?'GET':'POST'),'この操作には対応していません',405);
+  let ids:string[];
+  if(detail)ids=[id(path[2])];
+  else{assert(Object.keys(body).every(key=>key==='organizationIds')&&Array.isArray(body.organizationIds)&&body.organizationIds.length<=200,'会社の指定を確認してください');ids=body.organizationIds.map(id);assert(new Set(ids).size===ids.length,'会社の指定が重複しています');}
+  const allowed=(await query(`SELECT o.id FROM organizations o WHERE o.id=ANY($1::uuid[]) AND ($2::text[] IS NULL OR EXISTS(SELECT 1 FROM subscriptions v WHERE v.organization_id=o.id AND v.product_id='signal') OR EXISTS(SELECT 1 FROM organization_contract_integrations v WHERE v.organization_id=o.id AND v.product_id='signal'))`,[ids,scope])).rows;
+  assert(allowed.length===ids.length,'会社が見つかりません',404);
+  await rateLimit(`staff-signal-read:${s.user_id}`,60,60);
+  const result=await readSignalManagement(s.user_id,allowed.map(o=>o.id),detail);
+  await query("INSERT INTO audit_logs(action,user_id,organization_id,product_id,after_value) VALUES('staff.signal_viewed',$1,$2,'signal',$3)",[s.user_id,detail?ids[0]:null,JSON.stringify({organizationIds:ids,status:result.status,requestIds:result.requestIds})]);
+  return json(result);
+ }
  if(path[0]==='logout'&&req.method==='POST'){await query('UPDATE staff_sessions SET revoked_at=now() WHERE id=$1',[s.id]);(await cookies()).delete('kg_staff');return json({ok:true});}
  if(path[0]==='catalog')return json({products:(await query('SELECT id,name,admin_url FROM products WHERE ($1::text[] IS NULL OR id=ANY($1)) ORDER BY name',[scope])).rows,definitions:(await query('SELECT * FROM entitlement_definitions WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY sort_order,key',[scope])).rows,plans:(await query('SELECT * FROM plans WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY name',[scope])).rows});
  if(path[0]==='plans'){
