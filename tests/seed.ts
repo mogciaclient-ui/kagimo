@@ -9,6 +9,7 @@ await db.exec(await readFile('db/002-contracts.sql','utf8'));
 await db.exec(await readFile('db/003-contracts-step2.sql','utf8'));
 await db.exec(await readFile('db/004-staff-auth-time.sql','utf8'));
 await db.exec(await readFile('db/005-operations.sql','utf8'));
+await db.exec(await readFile('db/006-staff-onboarding.sql','utf8'));
 const {rows}=await db.query<{id:string}>('INSERT INTO organizations(name) VALUES($1) RETURNING id',['MOGCIA']);
 await db.query(`INSERT INTO invitations(organization_id,name,email,roles,is_admin,token_hash) VALUES($1,'山田 太郎','taro@example.com','{"signal":"owner"}',true,$2)`,[rows[0].id,hash('e2e-invitation-only-not-for-production')]);
 await db.query(`INSERT INTO invitations(organization_id,name,email,roles,token_hash) VALUES($1,'登録確認','enrollment-check@example.com','{"signal":"viewer"}',$2)`,[rows[0].id,hash('e2e-enrollment-session')]);
@@ -61,4 +62,6 @@ for(const [organization,product] of [[scopedCompany,'signal'],[scopedCompany,'fi
 await db.query("INSERT INTO invitations(organization_id,email,name,is_admin,roles,token_hash) VALUES($1,'admin-step2@example.com','テスト管理者',true,'{\"signal\":\"owner\"}',$2)",[scopedCompany,hash('e2e-step2-admin-invitation')]);
 const reassigned=(await db.query<{id:string}>("INSERT INTO organizations(name,note,created_by) VALUES('作成者でも担当外の会社','out-of-scope-marker',$1) RETURNING id",[staffIds.scoped4.user])).rows[0].id;
 await db.query("INSERT INTO organization_contract_integrations(organization_id,product_id) VALUES($1,'fixture-other')",[reassigned]);
+await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[rows[0].id,staffIds.scoped6.user]);
+await db.query("INSERT INTO sessions(token_hash,user_id,credential_id,device_name,kind,expires_at,auth_at) VALUES($1,$2,$3,'fixture','pc',now()+interval '1 hour',now()-interval '2 minutes')",[hash('e2e-scoped-main-fresh-6'),staffIds.scoped6.user,staffIds.scoped6.credential]);
 await db.close();

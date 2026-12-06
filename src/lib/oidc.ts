@@ -2,7 +2,7 @@ import Provider from 'oidc-provider';
 import type { AdapterPayload, Configuration } from 'oidc-provider';
 import {query} from './db';
 import {contractAllowed} from './contracts';
-import {signalLoginAllowed} from './signal-login-policy';
+import {signalLoginAuthorized} from './signal-login-policy';
 export class PostgresAdapter {
  constructor(private model:string){}
  async upsert(id:string,payload:AdapterPayload,expiresIn:number){await query(`INSERT INTO oidc_store(model,id,payload,expires_at) VALUES($1,$2,$3,now()+make_interval(secs=>$4))
@@ -35,7 +35,7 @@ export function createProvider(issuer:string) {
   routes:{authorization:'/oidc/auth',token:'/oidc/token',userinfo:'/oidc/me',jwks:'/oidc/jwks',end_session:'/oidc/session/end',revocation:'/oidc/token/revocation'},
   interactions:{url:(_ctx,interaction)=>`/interaction/${interaction.uid}`},
   async findAccount(_ctx,sub) {
-   if(!signalLoginAllowed(sub))return undefined;
+   if(!await signalLoginAuthorized(sub))return undefined;
    const user=(await query(`SELECT u.* FROM users u WHERE u.id=$1 AND u.status='active' AND EXISTS
    (SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id JOIN product_roles p ON p.membership_id=m.id WHERE m.user_id=u.id AND m.status='active' AND o.status='active' AND p.product='signal')`,[sub])).rows[0];
    if(!user||!await contractAllowed(sub,'signal'))return undefined;

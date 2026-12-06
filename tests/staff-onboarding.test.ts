@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
+import {createPgConfig} from '@electric-sql/pglite/node-postgres';
+import {Pool} from 'pg';
+import {inviteEmployee,reinviteEmployee,configureSignalLogin} from '../src/lib/staff-onboarding';
+import {signalLoginAuthorized} from '../src/lib/signal-login-policy';
+test('staff onboarding is owner-only, preserves distinct identities, records failed synchronization and safely retries invitations',async()=>{
+ const db=new PGlite('memory://',{extensions:{pgcrypto}}),pool=new Pool({...createPgConfig(db),max:1});
+ const globalDb=globalThis as unknown as {kagimoPool?:Promise<Pool>};globalDb.kagimoPool=Promise.resolve(pool);
+ try{
+  for(const f of ['001-init','002-contracts','003-contracts-step2','004-staff-auth-time','005-operations','006-staff-onboarding'])await db.exec(await readFile(`db/${f}.sql`,'utf8'));
+  const org=(await db.query<any>("INSERT INTO organizations(name) VALUES('Fixture') RETURNING id")).rows[0].id;
+  const owner=(await db.query<any>("INSERT INTO users(name,email) VALUES('Owner','owner@example.invalid') RETURNING id")).rows[0].id;
+  await db.query("INSERT INTO staff(user_id,role) VALUES($1,'owner')",[owner]);
+  await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[org,owner]);
+  const actor={user_id:owner,role:'owner',products:[],auth_at:new Date()};
+  let mailCount=0;const send=async()=>{mailCount++;};
+  const input={name:'Employee',email:'employee@example.invalid',organizationId:org,role:'manager',products:['signal'],signalAdmin:false};
+  await assert.rejects(()=>inviteEmployee({...actor,role:'manager'},input,{send,configure:configureSignalLogin}));
+  await assert.rejects(()=>inviteEmployee({...actor,auth_at:new Date(Date.now()-601000)},input,{send,configure:configureSignalLogin}));
+  const created=await inviteEmployee(actor,input,{send,configure:configureSignalLogin});assert.equal(mailCount,1);assert.notEqual(created.userId,owner);
+  const person=(await db.query<any>('SELECT f.role,f.products,i.reset_user_id FROM staff f JOIN users u ON u.id=f.user_id JOIN invitations i ON i.email=u.email WHERE f.user_id=$1',[created.userId])).rows[0];
+  assert.equal(person.role,'manager');assert.deepEqual(person.products,['signal']);assert.equal(person.reset_user_id,created.userId);
+  await assert.rejects(()=>inviteEmployee(actor,input,{send,configure:configureSignalLogin}));assert.equal(mailCount,1);
+  const configuration={userId:created.userId,organizationId:org,enabled:true,revision:0,reason:'Explicit fixture permission'};
+  let calls=0;const sync=async (_a:any,_t:any,c:any)=>{calls++;return {subject:c.subject,signalSubject:'kagimo_'+c.subject,enabled:c.enabled};};
+  await assert.rejects(()=>configureSignalLogin(actor,{...configuration,signalSubject:'incorrect-uid'},async()=>{throw Error('binding conflict');}));
+  const rejected=(await db.query<any>('SELECT * FROM signal_login_access WHERE user_id=$1',[created.userId])).rows[0];
+  assert.equal(rejected.signal_subject,null);assert.equal(rejected.requested_signal_subject,'incorrect-uid');
+  await configureSignalLogin(actor,{...configuration,revision:rejected.revision},sync);assert.equal(calls,1);assert.equal(await signalLoginAuthorized(created.userId),true);
+  await assert.rejects(()=>configureSignalLogin(actor,configuration,sync));assert.equal(calls,1);
+  const ready=(await db.query<any>('SELECT revision FROM signal_login_access WHERE user_id=$1',[created.userId])).rows[0];
+  await assert.rejects(()=>configureSignalLogin(actor,{...configuration,revision:ready.revision,enabled:false},async()=>{throw Error('upstream failure');}));
+  assert.equal(await signalLoginAuthorized(created.userId),false);
+  const failed=(await db.query<any>('SELECT * FROM signal_login_access WHERE user_id=$1',[created.userId])).rows[0];assert.equal(failed.sync_status,'failed');
+  await configureSignalLogin(actor,{...configuration,revision:failed.revision,enabled:false},sync);
+  await reinviteEmployee(actor,{userId:created.userId},send);assert.equal(mailCount,2);
+  assert.equal((await db.query<any>('SELECT count(*)::int AS n FROM invitations WHERE email=$1 AND revoked_at IS NULL',['employee@example.invalid'])).rows[0].n,1);
+  await db.query("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,'fixture-key',$2,0,'Fixture')",[created.userId,new Uint8Array([1])]);
+  await assert.rejects(()=>reinviteEmployee(actor,{userId:created.userId},send));assert.equal(mailCount,2);
+ }finally{delete globalDb.kagimoPool;await pool.end();await db.close();}
+});

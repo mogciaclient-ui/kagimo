@@ -1,3 +1,4 @@
+import {inviteEmployee,reinviteEmployee,configureSignalLogin} from '@/lib/staff-onboarding';
 import {flushWebhooks} from '@/lib/webhook-delivery';
 import {rateLimit} from '@/lib/security';
 import {authorizeStaff,staffScope,requireStaffFresh} from '@/lib/staff-policy';
@@ -69,6 +70,25 @@ async function handle(req:NextRequest){
   }
   return json((await query('SELECT * FROM plans WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY product_id,name',[scope])).rows);
  }
+ if(path[0]==='onboarding'){
+  authorizeStaff(s,'staff');
+  if(req.method==='POST'){
+   requireStaffFresh(s);await rateLimit(`staff-onboarding:${s.user_id}`,20,3600);
+   if(path[1]==='invite')return json(await inviteEmployee(s,body),201);
+   if(path[1]==='reinvite')return json(await reinviteEmployee(s,body));
+   if(path[1]==='signal')return json(await configureSignalLogin(s,body));
+   throw new HttpError(404,'見つかりません');
+  }
+  assert(req.method==='GET'&&!path[1],'見つかりません',404);
+  const employees=(await query(`SELECT f.*,u.name,u.email,
+   EXISTS(SELECT 1 FROM credentials c WHERE c.user_id=u.id AND c.revoked_at IS NULL) AS registered,
+   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',o.id,'name',o.name)) FROM memberships m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=u.id AND m.status='active' AND o.status='active'),'[]') AS organizations,
+   (SELECT jsonb_build_object('organization_id',a.organization_id,'enabled',a.enabled,'signal_subject',a.signal_subject,'requested_signal_subject',a.requested_signal_subject,'sync_status',a.sync_status,'revision',a.revision) FROM signal_login_access a WHERE a.user_id=u.id) AS signal,
+   (SELECT jsonb_build_object('expires_at',i.expires_at,'used_at',i.used_at,'revoked_at',i.revoked_at,'delivery_failed',i.delivery_failed) FROM invitations i WHERE i.email=u.email ORDER BY i.created_at DESC LIMIT 1) AS invitation
+   FROM staff f JOIN users u ON u.id=f.user_id ORDER BY u.name`)).rows;
+  await record('staff.list_viewed',null,null);
+  return json({employees,organizations:(await query("SELECT o.id,o.name FROM organizations o WHERE o.status='active' AND EXISTS(SELECT 1 FROM memberships m JOIN staff f ON f.user_id=m.user_id WHERE m.organization_id=o.id AND m.status='active' AND f.role='owner' AND f.status='active') ORDER BY o.name")).rows});
+ }
  if(path[0]==='staff'){
   authorizeStaff(s,'staff');
   if(req.method==='POST'){
@@ -76,8 +96,9 @@ async function handle(req:NextRequest){
    const products=body.products??[];assert(Array.isArray(products)&&products.every(p=>typeof p==='string')&&new Set(products).size===products.length&&products.length<=100,'担当プロダクトを確認してください');assert(body.role!=='owner'||products.length===0,'ownerはすべてのプロダクトを管理します');assert(Number((await query('SELECT count(*) FROM products WHERE id=ANY($1::text[])',[products])).rows[0].count)===products.length,'未登録のプロダクトです');
    await transaction(async db=>{
     await db.query('LOCK TABLE staff IN SHARE ROW EXCLUSIVE MODE');const before=(await db.query('SELECT * FROM staff WHERE user_id=$1',[id(body.userId)])).rows[0];
-    if(before?.role==='owner'&&before.status==='active'&&(body.role!=='owner'||body.status!=='active'))assert(Number((await db.query("SELECT count(*) FROM staff WHERE role='owner' AND status='active'")).rows[0].count)>1,'最後のownerは停止・変更できません',409);
+    if(before?.role==='owner'&&before.status==='active'&&(body.role!=='owner'||body.status!=='active'))assert(Number((await db.query("SELECT count(*) FROM staff f JOIN users u ON u.id=f.user_id WHERE f.role='owner' AND f.status='active' AND u.status='active' AND f.user_id<>$1 AND EXISTS(SELECT 1 FROM credentials c WHERE c.user_id=f.user_id AND c.revoked_at IS NULL)",[body.userId])).rows[0].count)>0,'最後のownerは停止・変更できません',409);
     const after=(await db.query(`INSERT INTO staff(user_id,role,status,products) VALUES($1,$2,$3,$4) ON CONFLICT(user_id) DO UPDATE SET role=$2,status=$3,products=$4 RETURNING *`,[body.userId,body.role,body.status,JSON.stringify(products)])).rows[0];
+    if(before&&(before.role!==after.role||before.status!==after.status||JSON.stringify(before.products)!==JSON.stringify(after.products))){await db.query('UPDATE staff_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[body.userId]);await db.query('DELETE FROM staff_exchanges WHERE user_id=$1',[body.userId]);}
     await db.query('INSERT INTO audit_logs(action,user_id,target,before_value,after_value) VALUES($1,$2,$3,$4,$5)',['staff.changed',s.user_id,body.userId,JSON.stringify(before||null),JSON.stringify(after)]);
    });
   }

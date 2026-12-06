@@ -31,7 +31,10 @@ test('owner manages plans and scope changes take effect on the next API request'
  expect((await owner.post('/api/staff/plans',{data:{id:plan.id,revision:plan.revision,productId:'signal',name:'古い変更',defaultLimits:{sns_accounts:8},isActive:true}})).status()).toBe(409);
  const employees=await (await owner.get('/api/staff/staff')).json(),viewer=employees.find((e:{email:string})=>e.email==='staff6@example.com');
  expect((await owner.post('/api/staff/staff',{data:{userId:viewer.user_id,role:'viewer',status:'active',products:['fixture-other']}})).status()).toBe(200);
- const scoped=await staff(playwright,'e2e-staff-6');const catalog=await (await scoped.get('/api/staff/catalog')).json();expect(catalog.products.map((p:{id:string})=>p.id)).toEqual(['fixture-other']);expect(catalog.plans).toHaveLength(0);
+ const scoped=await staff(playwright,'e2e-staff-6');expect((await scoped.get('/api/staff/catalog')).status()).toBe(401);
+ await context.clearCookies();await context.addCookies([{name:'kg_session',value:'e2e-scoped-main-fresh-6',url:base}]);
+ await page.goto('/login?intent=staff');await expect(page).toHaveURL(/\/staff$/);
+ const catalog=await (await page.request.get('/api/staff/catalog')).json();expect(catalog.products.map((p:{id:string})=>p.id)).toEqual(['fixture-other']);expect(catalog.plans).toHaveLength(0);
  await scoped.dispose();await owner.dispose();
 });
 test('manager can authenticate with a real passkey while employee and plan settings stay hidden',async({page,context})=>{
