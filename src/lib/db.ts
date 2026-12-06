@@ -1,4 +1,5 @@
 import pg from 'pg';
+import {attachDatabasePool} from '@vercel/functions';
 import {databaseOptions} from './database-options';
 // Contract dates are calendar days, never instants in the server timezone.
 pg.types.setTypeParser(1082,value=>value);
@@ -16,7 +17,10 @@ async function connect() {
     const embedded=new PGlite(path,{extensions:{pgcrypto},parsers:{1082:value=>value}});globalDb.kagimoEmbedded=embedded;
     return new pg.Pool({...createPgConfig(embedded),max:1});
   }
-  return new pg.Pool(databaseOptions(process.env));
+  const pool=new pg.Pool(databaseOptions(process.env));
+  pool.on('error',()=>console.error('database_idle_connection_closed'));
+  if(process.env.VERCEL)attachDatabasePool(pool);
+  return pool;
 }
 export function getPool() { return globalDb.kagimoPool ??= connect(); }
 export async function closeDatabase(){

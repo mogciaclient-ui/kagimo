@@ -7,6 +7,6 @@ test('custom database CA keeps verification enabled and cannot be replaced by UR
  const url=new URL(config.connectionString!);
  assert.equal(url.searchParams.has('sslmode'),false);assert.equal(url.searchParams.has('sslrootcert'),false);
  assert.equal(url.searchParams.get('application_name'),'kagimo');
- assert.equal(typeof config.ssl==='object'&&config.ssl.rejectUnauthorized,true);assert.equal(config.max,3);
+ assert.equal(typeof config.ssl==='object'&&config.ssl.rejectUnauthorized,true);assert.equal(config.max,1);
  assert.throws(()=>databaseOptions({NODE_ENV:'production',DATABASE_SSL_CA:'invalid',DATABASE_URL:'postgresql://db.example/postgres'}));
 });

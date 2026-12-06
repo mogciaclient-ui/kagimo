@@ -23,6 +23,7 @@
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
+    "@vercel/functions": "3.12.1",
     "next": "^16.5.0",
     "oidc-provider": "^9.16.0",
     "pg": "^8.23.1",

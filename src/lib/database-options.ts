@@ -10,6 +10,6 @@ export function databaseOptions(env:NodeJS.ProcessEnv):PoolConfig {
   for(const name of ['sslmode','sslrootcert','sslcert','sslkey'])url.searchParams.delete(name);
   connectionString=url.href;
  }
- return {connectionString,max:env.VERCEL?3:10,connectionTimeoutMillis:10000,idleTimeoutMillis:10000,
+ return {connectionString,max:env.VERCEL?1:10,connectionTimeoutMillis:10000,idleTimeoutMillis:5000,
   ...(ca?{ssl:{ca,rejectUnauthorized:true}}:{})};
 }

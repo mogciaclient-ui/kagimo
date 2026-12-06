@@ -8,6 +8,7 @@ export async function GET(){
   return Response.json({ready},{status:ready?200:503,headers});
  }catch(error){
   const code=error&&typeof error==='object'&&'code' in error?String(error.code):'unknown';
+  if(error instanceof Error&&/max clients|MaxClients|pool size|connection slots/i.test(error.message))console.error('operations_database_pool_capacity');
   console.error('operations_health_query_failed',/^[A-Z0-9_]{1,32}$/.test(code)?code:'unknown');
   return Response.json({ready:false},{status:503,headers});
  }
