@@ -23,6 +23,7 @@ try{
 await client.query(await readFile(new URL('../db/002-contracts.sql',import.meta.url),'utf8'));
 await client.query(await readFile(new URL('../db/003-contracts-step2.sql',import.meta.url),'utf8'));
 await client.query(await readFile(new URL('../db/004-staff-auth-time.sql',import.meta.url),'utf8'));
+await client.query(await readFile(new URL('../db/005-operations.sql',import.meta.url),'utf8'));
  await client.query(`GRANT CONNECT ON DATABASE kagimo TO kagimo_runtime;
   GRANT USAGE ON SCHEMA public TO kagimo_runtime;
   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kagimo_runtime;

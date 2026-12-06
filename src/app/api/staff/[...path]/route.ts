@@ -11,6 +11,7 @@ import {assert,hash,secret,HttpError,origin} from '@/lib/core';
 import {adminOrigin,staffSession} from '@/lib/staff-auth';
 import {validateLimits} from '@/lib/contracts';
 import {sendInvitation} from '@/lib/mail';
+import {operationsStatus} from '@/lib/operations';
 import {readSignalManagement} from '@/lib/signal-management';
 export const dynamic='force-dynamic';
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -36,6 +37,7 @@ async function handle(req:NextRequest){
  }
  const s=await staffSession(false,false,path[0]!=='me');const scope=staffScope(s);
  const record=async(action:string,org:string|null,target:string|null,before:unknown=null,after:unknown=null)=>{await query('INSERT INTO audit_logs(action,user_id,organization_id,target,before_value,after_value) VALUES($1,$2,$3,$4,$5,$6)',[action,s.user_id,org,target,JSON.stringify(before),JSON.stringify(after)]);};
+ if(path[0]==='operations'){assert(s.role==='owner','この操作はownerだけが実行できます',403);assert(req.method==='GET','対応していません',405);return json(await operationsStatus());}
  if(path[0]==='me')return json({name:s.name,role:s.role,products:s.products,authAt:s.auth_at,loginURL:`${origin}/login?intent=staff`});
  if(path[0]==='signal'&&path[1]==='organizations'&&path.length<=3){
   authorizeStaff(s,'read','signal');

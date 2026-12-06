@@ -8,6 +8,7 @@ await db.exec(await readFile('db/001-init.sql','utf8'));
 await db.exec(await readFile('db/002-contracts.sql','utf8'));
 await db.exec(await readFile('db/003-contracts-step2.sql','utf8'));
 await db.exec(await readFile('db/004-staff-auth-time.sql','utf8'));
+await db.exec(await readFile('db/005-operations.sql','utf8'));
 const {rows}=await db.query<{id:string}>('INSERT INTO organizations(name) VALUES($1) RETURNING id',['MOGCIA']);
 await db.query(`INSERT INTO invitations(organization_id,name,email,roles,is_admin,token_hash) VALUES($1,'山田 太郎','taro@example.com','{"signal":"owner"}',true,$2)`,[rows[0].id,hash('e2e-invitation-only-not-for-production')]);
 await db.query(`INSERT INTO invitations(organization_id,name,email,roles,token_hash) VALUES($1,'登録確認','enrollment-check@example.com','{"signal":"viewer"}',$2)`,[rows[0].id,hash('e2e-enrollment-session')]);

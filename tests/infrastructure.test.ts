@@ -9,7 +9,7 @@ function script(name:string,env:NodeJS.ProcessEnv){return new Promise<string>((r
  child.on('error',reject);child.on('close',code=>code===0?resolve(output):reject(new Error(`${name} failed (${code}); output suppressed to protect credentials`)));
 });}
 test('PostgreSQL production grants and cross-process maintenance lock', {skip:!rootURL,timeout:30_000},async()=>{
- const base=new URL(rootURL!);assert.equal(base.hostname,'127.0.0.1');assert.equal(base.port,'45432');assert.equal(base.username,'postgres');
+ const base=new URL(rootURL!);assert.equal(base.hostname,'127.0.0.1');assert.ok(['45432','45433'].includes(base.port));assert.equal(base.username,'postgres');
  const root=new pg.Pool({connectionString:rootURL});
  const found=await root.query("SELECT 1 FROM pg_database WHERE datname='kagimo'");if(!found.rowCount)await root.query('CREATE DATABASE kagimo');
  base.pathname='/kagimo';const ownerURL=base.toString();base.username='kagimo_runtime';base.password='fixture-only';const runtimeURL=base.toString();
