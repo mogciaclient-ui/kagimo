@@ -41,6 +41,7 @@ await db.query("INSERT INTO staff_sessions(user_id,credential_id,token_hash,last
 await db.query("INSERT INTO invitations(organization_id,email,name,roles,reset_user_id,token_hash) VALUES($1,'staff1@example.com','社員1','{}',$2,$3)",[rows[0].id,owner.user,hash('e2e-staff-registration')]);
 await db.query("INSERT INTO products(id,name,client_id) VALUES('roomly','Roomly','roomly') ON CONFLICT DO NOTHING");
 await db.query("INSERT INTO product_api_clients(client_id,product_id,secret_hash) VALUES('signal-contract-test','signal',$1),('roomly-contract-test','roomly',$2)",[hash('e2e-signal-client-secret'),hash('e2e-roomly-client-secret')]);
+await db.query("INSERT INTO product_api_clients(client_id,product_id,secret_hash) VALUES($1,'signal',$2)",['signal-company-'+rows[0].id,hash('e2e-company-contract-secret')]);
 const subscription=(await db.query<{id:string}>("INSERT INTO subscriptions(organization_id,product_id,starts_on) VALUES($1,'signal','2026-01-01') RETURNING id",[rows[0].id])).rows[0];
 await db.query("INSERT INTO entitlements(subscription_id,product_id,key,\"limit\") VALUES($1,'signal','sns_accounts',null)",[subscription.id]);
 await db.query("UPDATE contract_integrations SET enabled=true WHERE product_id='signal'");

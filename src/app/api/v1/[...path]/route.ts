@@ -4,6 +4,7 @@ import {timingSafeEqual} from 'node:crypto';
 import {query,transaction} from '@/lib/db';
 import {assert,hash,secret,HttpError} from '@/lib/core';
 import {rateLimit,ip} from '@/lib/security';
+import {publicationEpoch} from '@/lib/contract-publication';
 export const dynamic='force-dynamic';
 const json=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:{'Cache-Control':'no-store'}});
 async function handle(req:NextRequest){
@@ -21,15 +22,21 @@ async function handle(req:NextRequest){
  const client=(await query(`SELECT c.product_id,c.client_id FROM product_api_tokens t JOIN product_api_clients c ON c.client_id=t.client_id WHERE t.token_hash=$1 AND t.expires_at>now() AND c.status='active'`,[hash(auth.slice(7))])).rows[0];assert(client,'認証の有効期限が切れています',401);
  await rateLimit(`product-api:${client.client_id}`,600,60);
  if(path[0]==='organizations'&&path[2]==='subscriptions'&&path.length===4&&req.method==='GET'){
+  if(client.client_id.startsWith('signal-company-'))assert(client.client_id==='signal-company-'+path[1],'この会社の契約だけ参照できます',403);
   assert(path[3]===client.product_id,'他のプロダクトは参照できません',403);
   assert(/^[a-f\d-]{36}$/i.test(path[1]),'会社IDを確認してください');
   assert((await query(`SELECT 1 FROM contract_integrations WHERE product_id=$1 AND enabled UNION SELECT 1 FROM organization_contract_integrations WHERE organization_id=$2 AND product_id=$1 UNION SELECT 1 FROM organizations WHERE id=$2 AND contracts_managed AND $1='signal'`,[client.product_id,path[1]])).rowCount,'契約の切り替えはまだ完了していません',503);
-  const s=(await query(`SELECT s.*,p.name AS plan_name,s.status='active' AND o.status='active' AND s.starts_on<=(now() AT TIME ZONE 'Asia/Tokyo')::date AND (s.ends_on IS NULL OR s.ends_on>=(now() AT TIME ZONE 'Asia/Tokyo')::date) AS can_login FROM subscriptions s JOIN organizations o ON o.id=s.organization_id LEFT JOIN plans p ON p.id=s.plan_id WHERE s.organization_id=$1 AND s.product_id=$2 ORDER BY (s.status<>'ended') DESC,s.updated_at DESC LIMIT 1`,[path[1],client.product_id])).rows[0];assert(s,'契約が見つかりません',404);
-  const limits=Object.fromEntries((await query('SELECT key,"limit" FROM entitlements WHERE subscription_id=$1',[s.id])).rows.map(row=>[row.key,row.limit===null?null:Number(row.limit)]));
-  return json({organization_id:s.organization_id,product_id:s.product_id,subscription_id:s.id,plan:s.plan_name,status:s.status,can_login:s.can_login,starts_on:s.starts_on,ends_on:s.ends_on,revision:s.revision,limits,cache_seconds:300});
+  return transaction(async db=>{
+  await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  const s=(await db.query(`SELECT s.*,p.name AS plan_name,s.status='active' AND o.status='active' AND s.starts_on<=(now() AT TIME ZONE 'Asia/Tokyo')::date AND (s.ends_on IS NULL OR s.ends_on>=(now() AT TIME ZONE 'Asia/Tokyo')::date) AS can_login FROM subscriptions s JOIN organizations o ON o.id=s.organization_id LEFT JOIN plans p ON p.id=s.plan_id WHERE s.organization_id=$1 AND s.product_id=$2 ORDER BY (s.status<>'ended') DESC,s.updated_at DESC LIMIT 1`,[path[1],client.product_id])).rows[0];assert(s,'契約が見つかりません',404);
+  const limits=Object.fromEntries((await db.query('SELECT key,"limit" FROM entitlements WHERE subscription_id=$1',[s.id])).rows.map(row=>[row.key,row.limit===null?null:Number(row.limit)]));
+  const epoch=await publicationEpoch(db,s.organization_id,s.product_id);
+  return json({organization_id:s.organization_id,product_id:s.product_id,subscription_id:s.id,plan:s.plan_name,status:s.status,can_login:s.can_login,starts_on:s.starts_on,ends_on:s.ends_on,revision:s.revision,publication_epoch:epoch,limits,cache_seconds:0});
+  });
  }
  if(path[0]==='usage'&&path.length===1&&req.method==='POST'){
   const body=await boundedJson(req);assert(body&&/^[a-f\d-]{36}$/i.test(body.organization_id)&&body.product_id===client.product_id,'会社とプロダクトを確認してください');
+  if(client.client_id.startsWith('signal-company-'))assert(client.client_id==='signal-company-'+body.organization_id,'この会社の使用数だけ報告できます',403);
   assert(typeof body.reported_at==='string'&&Number.isFinite(Date.parse(body.reported_at))&&Date.parse(body.reported_at)<=Date.now()+300000&&Date.parse(body.reported_at)>Date.now()-30*86400000,'報告日時を確認してください');
   assert(body.values&&typeof body.values==='object'&&!Array.isArray(body.values)&&Object.keys(body.values).length>0&&Object.keys(body.values).length<=100,'使用数を確認してください');
   const definitions=(await query('SELECT key FROM entitlement_definitions WHERE product_id=$1',[client.product_id])).rows.map(row=>row.key);
