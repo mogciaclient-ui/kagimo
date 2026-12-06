@@ -1,0 +1,11 @@
+project_id            = "signal-9b304"
+region                = "asia-northeast1"
+database_tier         = "db-custom-1-3840"
+database_availability = "REGIONAL"
+# Initial apply creates only foundation. DB incurs ongoing charges even with no users.
+enable_jobs          = false
+enable_service       = false
+enable_public_access = false
+enable_schedule      = false
+# After building/pushing: image = "asia-northeast1-docker.pkg.dev/PROJECT/kagimo/app@sha256:..."
+# After adding secret versions: secret_versions = { oidc-jwks = "1", oidc-cookie-keys = "1", resend-api-key = "1" }

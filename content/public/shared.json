@@ -1,0 +1,47 @@
+{
+  "reviewStatus": "MOGCIA確認前・未公開",
+  "operator": "運営：株式会社MOGCIA",
+  "tagline": "MOGCIAのサービスに共通のログイン",
+  "navigation": [
+    {
+      "label": "仕組み",
+      "href": "/"
+    },
+    {
+      "label": "ヘルプ",
+      "href": "/help"
+    },
+    {
+      "label": "安全のためのお知らせ",
+      "href": "/security"
+    }
+  ],
+  "footer": [
+    {
+      "label": "プライバシーポリシー",
+      "href": "https://www.mogcia.net/privacy-policy"
+    },
+    {
+      "label": "利用規約",
+      "href": "https://www.mogcia.net/terms-of-service"
+    },
+    {
+      "label": "お問い合わせ",
+      "href": "https://www.mogcia.net/contact"
+    },
+    {
+      "label": "株式会社MOGCIA ↗",
+      "href": "https://www.mogcia.net/"
+    }
+  ],
+  "authLinks": [
+    {
+      "label": "ログインできないとき",
+      "href": "/help"
+    },
+    {
+      "label": "安全のためのお知らせ",
+      "href": "/security"
+    }
+  ]
+}

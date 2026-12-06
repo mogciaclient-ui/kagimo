@@ -1,0 +1,30 @@
+node_modules/
+.next/
+.env*
+*.tsbuildinfo
+test-results/
+playwright-report/
+.local/
+tmp/
+__pycache__/
+*.pyc
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+crash.log
+
+# 開発資料はローカルだけに保存 公開READMEはロゴのみ
+*.md
+*.MD
+*.markdown
+!/README.md
+
+# ローカルの引き継ぎ差分と環境調査・生成資料
+/integrations/signal/*.patch
+/integrations/signal/signal-source-snapshot.json
+/infra/gcp/inventory.json
+/infra/gcp/foundation-plan.json
+/output/
+.DS_Store

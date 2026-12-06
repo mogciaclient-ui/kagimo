@@ -1,0 +1,68 @@
+{
+  "metadataTitle": "安全のためのお知らせ",
+  "description": "kagimo.を安全に使うために覚えてほしい5つのことと、本物のアドレスの見分け方をご案内します",
+  "title": "安全のためのお知らせ",
+  "introduction": "QRでログインする仕組みを悪用して、偽の画面のQRを読ませようとする手口があります 次の5つを覚えておいてください",
+  "rules": [
+    {
+      "title": "ログイン画面は kagimo.app だけ",
+      "paragraphs": [
+        "kagimo.のログイン画面や承認画面は、必ず kagimo.app のアドレスで表示します 似たつづりや、別のドメインの途中に kagimo.app が含まれているアドレスは、本物ではありません"
+      ]
+    },
+    {
+      "title": "パスワードやコードは聞きません",
+      "paragraphs": [
+        "kagimo.のパスワードは作りません MOGCIAや管理者がメール・電話・チャットで、パスワード、端末の暗証番号、確認コード、QRの写真を求めることはありません",
+        "パスキーの本人確認では、端末自身の画面で画面ロックの解除やPINの入力を求められることがあります 誰かに番号を伝える操作ではありません"
+      ]
+    },
+    {
+      "title": "番号が合わなければ、選ばない",
+      "paragraphs": [
+        "スマホに出る候補にPCと同じ番号がなければ、そのQRは別の画面のものかもしれません 番号を選ばず「自分じゃない」を押してください"
+      ]
+    },
+    {
+      "title": "自分で開いていないログインは止める",
+      "paragraphs": [
+        "PCでログイン画面を開いていないのに確認が届いたら、「自分じゃない」を押してください 承認せずに、会社の管理者にも知らせてください"
+      ]
+    },
+    {
+      "title": "QRを人に送らない",
+      "paragraphs": [
+        "ログイン用・登録用のQRを、写真やスクリーンショットで人に送らないでください 管理者やMOGCIAがQRの画像を求めることもありません"
+      ]
+    }
+  ],
+  "addressTitle": "アドレスの見分け方",
+  "addressParagraphs": [
+    "ブラウザのアドレス欄で、https:// の直後から次の / までのホスト名が kagimo.app と完全に一致していることを確認してください",
+    "kagimo.app で終わるように見えるだけ、途中にその文字が含まれるだけでは、本物とは限りません"
+  ],
+  "examples": [
+    {
+      "genuine": true,
+      "label": "本物",
+      "address": "https://kagimo.app/login"
+    },
+    {
+      "genuine": false,
+      "label": "偽物の例",
+      "address": "https://kagimo.app.login-check.example/login"
+    },
+    {
+      "genuine": false,
+      "label": "偽物の例",
+      "address": "https://kagim0.app/login"
+    },
+    {
+      "genuine": false,
+      "label": "偽物の例",
+      "address": "https://kagimo-app.example/login"
+    }
+  ],
+  "suspicionTitle": "怪しいと思ったら",
+  "suspicionBody": "何も押さずに画面を閉じて、会社の管理者に知らせてください"
+}

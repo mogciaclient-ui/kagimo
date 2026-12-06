@@ -1,0 +1,19 @@
+# 準備用の対応表。本番値・秘密値は保存しない
+# このファイルを適用する処理はありません
+APP_ORIGIN=https://kagimo.app
+ADMIN_ORIGIN=https://admin.kagimo.app
+RP_ID=kagimo.app
+SIGNAL_CLIENT_ID=signal
+SIGNAL_REDIRECT_URI=https://signal-tool.com/api/kagimo/callback
+MAIL_FROM=kagimo. <noreply@kagimo.app>
+
+# Secret Managerで準備する値
+DATABASE_URL=<専用PostgreSQLのruntime接続情報>
+RESEND_API_KEY=<本番Resend API key>
+OIDC_JWKS=<npm run keysで作成した秘密JWKS>
+OIDC_COOKIE_KEYS=<npm run keysで作成した乱数>
+
+# 本番では LOCAL_DATABASE を設定しない
+# Cloud RunはDockerfileのNode24 / npm startを利用
+# 初回migrationはruntime接続と分けたowner接続で実行
+# Signalは実機確認完了まで KAGIMO_ENABLED=0

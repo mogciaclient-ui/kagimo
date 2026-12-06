@@ -1,0 +1,104 @@
+.reference-login {
+  display: grid;
+  grid-template-columns: 33% 67%;
+  min-height: 100dvh;
+  background: #fff;
+}
+
+.reference-sidebar {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 100dvh;
+  padding: 5.6vh 4.4vw;
+  background: #f4f4f2;
+}
+
+.reference-brand { position: relative; z-index: 1; mix-blend-mode: multiply; }
+.reference-brand .brand { gap: 5px; }
+.reference-brand .brand img { width: clamp(27px, 2.6vw, 43px); height: auto; mix-blend-mode: multiply; }
+.reference-brand .brand > span { font-size: clamp(23px, 2vw, 33px); letter-spacing: -1.3px; }
+.reference-intro { position: relative; z-index: 1; margin-top: calc(26vh - 43px); }
+.reference-product { display: inline-block; padding: .5em .85em; border: 1px solid #1a1a1a; font-size: clamp(12px, 1.05vw, 17px); font-weight: 700; white-space: nowrap; }
+.reference-product strong { margin-left: .2em; }
+.reference-intro h1 { font-size: clamp(32px, 3.3vw, 54px); font-weight: 700; letter-spacing: -.035em; line-height: 1.34; margin: 24px 0 23px; overflow-wrap: anywhere; }
+.reference-intro p { margin: 0; color: #41413e; font-size: clamp(13px, 1.13vw, 18px); line-height: 1.86; font-weight: 400; }
+.reference-watermark { position: absolute; width: 76vw; max-width: none; height: auto; left: -19vw; bottom: -27vw; opacity: .065; filter: grayscale(1); mix-blend-mode: multiply; pointer-events: none; }
+.reference-return { position: absolute; left: 4.4vw; right: 3vw; bottom: 5.6vh; color: #4e4e4a; margin: 0; font-size: clamp(11px, .95vw, 15px); z-index: 1; }
+.reference-workspace { display: flex; align-items: center; justify-content: center; padding: 64px 0; min-width: 0; }
+.reference-content { width: 61%; max-width: 760px; }
+.reference-content h2 { font-size: clamp(21px, 1.85vw, 30px); line-height: 1.5; font-weight: 700; margin: 0 0 32px; letter-spacing: -.02em; }
+.reference-qr-grid { display: grid; grid-template-columns: 1.14fr 1fr; gap: 4.6%; align-items: stretch; }
+.reference-qr { border: 1px solid #1a1a1a; align-self: start; aspect-ratio: 1; }
+.reference-qr img { width: 100%; height: 100%; image-rendering: pixelated; }
+.reference-loading { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 20px; aspect-ratio: 1; padding: 12px; text-align: center; color: var(--muted); font-size: 12px; }
+.reference-number { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding-top: 0; }
+.reference-number h3 { font-size: clamp(12px, 1.05vw, 17px); font-weight: 700; color: #555550; margin: 0 0 4px; }
+.reference-number > strong { font-size: clamp(68px, 6.8vw, 110px); line-height: 1.15; letter-spacing: -.035em; font-weight: 700; }
+.reference-number > p { margin: 16px 0 0; color: #41413e; font-size: clamp(12px, 1.01vw, 16px); line-height: 1.8; }
+.reference-expiry { margin-top: auto; padding-top: 30px; width: 100%; }
+.reference-expiry-track { height: 4px; background: #e4e4df; }
+.reference-expiry-track > div { background: var(--blue); height: 100%; transition: width 1s linear; }
+.reference-expiry p { font-size: clamp(11px, .95vw, 15px); color: #555550; line-height: 1.6; margin: 10px 0 0; }
+.reference-number .reference-scanned { color: var(--blue); font-size: 12px; margin-top: 9px; }
+.reference-steps { list-style: none; display: flex; flex-direction: column; gap: 12px; margin: 34px 0 0; padding: 25px 0 32px; border-top: 1px solid #dededa; border-bottom: 1px solid #dededa; }
+.reference-steps li { display: flex; align-items: center; gap: 16px; font-size: clamp(12px, 1.03vw, 17px); line-height: 1.7; }
+.reference-steps li > span { display: inline-flex; align-items: center; justify-content: center; width: 29px; height: 29px; flex-shrink: 0; background: #1a1a1a; color: #fff; font-size: 15px; font-weight: 700; }
+.reference-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; border: 0; margin: 0; padding: 35px 0 0; color: #1a1a1a; letter-spacing: 0; }
+.reference-pc-link { padding: 0; color: var(--blue); font-size: clamp(11px, 1.03vw, 17px); font-weight: 700; line-height: 1.8; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.reference-secured { display: flex; align-items: center; flex-shrink: 0; gap: 6px; white-space: nowrap; }
+.reference-secured > span { color: #555550; font-size: clamp(10px, .9vw, 14px); }
+.reference-secured .brand { gap: 2px; }
+.reference-secured .brand img { width: 22px; height: 22px; }
+.reference-secured .brand > span { font-size: 15px; letter-spacing: -.6px; }
+.reference-state { min-height: 250px; display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center; }
+.reference-state h3 { font-size: 21px; margin: 16px 0 7px; }
+.reference-state p { font-size: 13px; color: var(--muted); }
+.reference-pc { border-bottom: 1px solid #dededa; padding-bottom: 12px; }
+.reference-pc-inner { text-align: center; padding: 30px 0; }
+.reference-pc-inner h3 { font-size: 18px; }
+.reference-pc-inner p { font-size: 13px; color: var(--muted); }
+.reference-pc-inner .primary { min-width: 240px; margin: 12px 0 15px; }
+.reference-pc-inner .tiny { font-size: 11px; }
+
+@media (max-width: 1200px) and (min-width: 768px) {
+  .reference-content { width: 72%; }
+  .reference-sidebar { padding-left: 4.4vw; padding-right: 3vw; }
+  .reference-footer { gap: 12px; }
+  .reference-secured { gap: 3px; }
+  .reference-secured .brand img { width: 17px; height: 17px; }
+  .reference-secured .brand > span { font-size: 12px; }
+  .reference-steps li > span { width: 23px; height: 23px; font-size: 13px; }
+}
+
+@media (max-width: 767px) {
+  .reference-login { display: block; }
+  .reference-sidebar { min-height: 0; padding: 24px 6% 29px; }
+  .reference-brand .brand img { width: 32px; }
+  .reference-brand .brand > span { font-size: 27px; }
+  .reference-intro { margin-top: 34px; }
+  .reference-product { font-size: 12px; padding: 5px 10px; }
+  .reference-intro h1 { font-size: 34px; max-width: 380px; margin: 18px 0; line-height: 1.4; }
+  .reference-intro p { font-size: 12px; max-width: 400px; line-height: 1.9; }
+  .reference-watermark { width: 750px; left: auto; right: -380px; bottom: -360px; }
+  .reference-return { position: relative; left: auto; right: auto; bottom: auto; margin-top: 21px; font-size: 10px; }
+  .reference-workspace { padding: 34px 6% 30px; }
+  .reference-content { width: 100%; max-width: 500px; }
+  .reference-content h2 { font-size: 21px; margin-bottom: 22px; }
+  .reference-qr-grid { grid-template-columns: 1.1fr 1fr; gap: 16px; }
+  .reference-number h3 { font-size: 11px; }
+  .reference-number > strong { font-size: 65px; }
+  .reference-number > p { font-size: 10px; margin-top: 9px; }
+  .reference-expiry { padding-top: 15px; }
+  .reference-expiry p { font-size: 10px; margin-top: 7px; }
+  .reference-expiry-track { height: 3px; }
+  .reference-steps { margin-top: 25px; padding: 22px 0; gap: 12px; }
+  .reference-steps li { font-size: 11px; gap: 12px; }
+  .reference-steps li > span { width: 23px; height: 23px; font-size: 12px; }
+  .reference-footer { flex-wrap: wrap; padding-top: 22px; gap: 20px; }
+  .reference-pc-link { font-size: 11px; }
+  .reference-secured { margin-left: auto; }
+  .reference-secured > span { font-size: 10px; }
+  .reference-secured .brand > span { font-size: 13px; }
+  .reference-pc-inner .primary { min-width: 0; width: 100%; }
+}

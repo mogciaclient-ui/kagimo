@@ -1,0 +1,153 @@
+.public-site { background: #fff; color: #1a1a1a; min-height: 100dvh; display: flex; flex-direction: column; }
+.public-site > main { flex: 1; }
+.public-container { width: calc(100% - 128px); max-width: 1280px; margin: 0 auto; }
+.public-skip { position: fixed; z-index: 100; left: 16px; top: 12px; padding: 12px 18px; background: #fff; color: var(--blue); border: 1px solid var(--blue); transform: translateY(-150%); }
+.public-skip:focus { transform: translateY(0); }
+.public-site-header { background: #fff; border-bottom: 1px solid #e7e7e2; }
+.public-header-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 74px; }
+.public-header-inner .brand { gap: 4px; }
+.public-header-inner .brand img { width: 30px; height: 30px; }
+.public-header-inner .brand > span { font-size: 26px; letter-spacing: -1px; }
+.public-header-inner nav { display: flex; align-items: stretch; gap: 29px; align-self: stretch; }
+.public-header-inner nav a { position: relative; display: flex; align-items: center; font-size: 13px; font-weight: 700; min-height: 44px; }
+.public-header-inner nav a[aria-current=page]:after { content: ''; position: absolute; height: 2px; background: var(--blue); left: 0; right: 0; bottom: 14px; }
+.public-hero { background: #f4f4f2; overflow: hidden; }
+.public-hero-inner { position: relative; display: flex; align-items: center; min-height: 560px; padding-top: 75px; padding-bottom: 75px; }
+.public-hero-copy { position: relative; z-index: 1; width: 64%; max-width: 740px; }
+.public-hero h1 { font-size: clamp(32px, 3.25vw, 49px); font-weight: 700; line-height: 1.5; letter-spacing: -.035em; margin: 24px 0 22px; }
+.public-hero h1 > span { display: block; }
+.public-hero-copy > p { font-size: 15px; color: #44443f; line-height: 2; margin: 0; }
+.public-entry-notice { font-weight: 400; }
+.public-actions { display: flex; gap: 12px; flex-wrap: wrap; margin: 28px 0 20px; }
+.public-primary, .public-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 13px 22px; font-size: 13px; font-weight: 700; line-height: 1.7; border: 1px solid #1a1a1a; }
+.public-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.public-primary:hover { background: #2148da; }
+.public-secondary { background: #fff; }
+.public-secondary:hover { border-color: var(--blue); color: var(--blue); }
+.public-hero-copy > .public-account-note { font-size: 12px; max-width: 620px; line-height: 1.9; }
+.public-key-art { position: absolute; width: 49%; max-width: 630px; height: auto; right: -5%; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.public-site h2 { font-size: 28px; font-weight: 700; line-height: 1.6; letter-spacing: -.035em; margin: 0 0 26px; }
+.public-steps { padding-top: 78px; padding-bottom: 78px; border-bottom: 1px solid #e8e8e3; }
+.public-steps ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; }
+.public-steps li { border: 1px solid #1a1a1a; padding: 23px 25px; }
+.public-step-number { color: var(--blue); font-size: 29px; font-weight: 700; display: block; line-height: 1.2; margin-bottom: 18px; }
+.public-steps h3 { font-size: 17px; line-height: 1.6; font-weight: 700; margin: 0 0 10px; }
+.public-steps li p { margin: 0; font-size: 14px; line-height: 1.9; color: #44443f; }
+.public-alternative { margin: 28px 0 0; font-size: 13px; color: #44443f; line-height: 2; }
+.public-promises { display: grid; grid-template-columns: 1fr 1.65fr; gap: 70px; padding-top: 78px; padding-bottom: 85px; }
+.public-promises h2 { margin-bottom: 15px; }
+.public-promises p { font-size: 14px; color: #44443f; line-height: 1.9; margin: 0 0 23px; }
+.public-promises a { color: var(--blue); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.public-promises ul { list-style: none; padding: 0; margin: 0; }
+.public-promises li { display: flex; gap: 13px; align-items: baseline; border-top: 1px solid #e3e3de; padding: 19px 0; font-size: 14px; line-height: 1.9; }
+.public-promises li:before { content: ''; display: block; width: 7px; height: 7px; flex-shrink: 0; background: var(--blue); }
+.public-site .public-site-footer { width: 100%; background: #f4f4f2; border-top: 1px solid #e3e3de; margin: 0; padding: 34px 0; font-size: 12px; color: #1a1a1a; letter-spacing: 0; }
+.public-footer-inner { display: flex; justify-content: space-between; align-items: center; gap: 30px; }
+.public-footer-inner strong { font-size: 12px; font-weight: 700; }
+.public-footer-inner p { margin: 5px 0 0; font-size: 12px; color: #44443f; }
+.public-footer-inner nav { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.public-footer-inner a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; font-size: 12px; min-height: 44px; display: inline-flex; align-items: center; }
+.public-page-heading { margin-bottom: 40px; }
+.public-page-heading h1 { font-size: clamp(30px, 3.2vw, 43px); line-height: 1.6; font-weight: 700; letter-spacing: -.035em; margin: 0 0 18px; }
+.public-page-heading p { font-size: 15px; color: #44443f; line-height: 2; margin: 0; }
+.public-help { padding-top: 70px; padding-bottom: 90px; }
+.public-help-grid { display: grid; grid-template-columns: 260px minmax(0,1fr); gap: 40px; align-items: start; }
+.public-help-nav { position: sticky; top: 26px; display: flex; flex-direction: column; }
+.public-help-nav a { padding: 12px 15px; border-left: 2px solid #e3e3de; font-size: 13px; font-weight: 700; line-height: 1.7; }
+.public-help-nav a:hover, .public-help-nav a:focus-visible { color: var(--blue); border-left-color: var(--blue); }
+.public-faq > section { margin-bottom: 60px; scroll-margin-top: 28px; }
+.public-faq > section:last-child { margin-bottom: 0; }
+.public-faq h2 { font-size: 23px; margin: 0 0 8px; }
+.public-faq article { padding: 23px 0 26px; border-top: 1px solid #e3e3de; scroll-margin-top: 28px; }
+.public-faq article:last-child { padding-bottom: 0; }
+.public-faq h3 { font-size: 17px; font-weight: 700; line-height: 1.8; margin: 0 0 8px; }
+.public-faq article p { color: #44443f; font-size: 14px; line-height: 2; margin: 0 0 10px; }
+.public-faq article p:last-child { margin-bottom: 0; }
+.public-faq .public-support-sources { font-size: 11px; color: #66665f; line-height: 1.9; }
+.public-support-sources a { color: var(--blue); text-decoration: underline; margin-left: 10px; display: inline-block; }
+.public-security { display: grid; grid-template-columns: minmax(0,2.1fr) minmax(280px,1fr); gap: 64px; align-items: start; padding-top: 70px; padding-bottom: 90px; }
+.public-security .public-page-heading { margin-bottom: 30px; }
+.public-safety-rules { list-style: none; padding: 0; margin: 0; }
+.public-safety-rules li { display: flex; align-items: flex-start; gap: 22px; border-top: 1px solid #e3e3de; padding: 28px 0 30px; }
+.public-safety-rules li > span { color: var(--blue); font-size: 30px; font-weight: 700; line-height: 1.4; flex-shrink: 0; }
+.public-safety-rules h2 { font-size: 22px; line-height: 1.7; margin: 0 0 9px; }
+.public-safety-rules p { font-size: 14px; color: #44443f; line-height: 2; margin: 0 0 9px; }
+.public-safety-rules p:last-child { margin-bottom: 0; }
+.public-address-guide { padding: 28px 24px; background: #f4f4f2; }
+.public-address-guide h2 { font-size: 21px; margin: 0 0 14px; }
+.public-address-guide > p { font-size: 14px; line-height: 1.9; color: #44443f; margin: 0 0 15px; overflow-wrap: anywhere; }
+.public-address-examples { list-style: none; padding: 0; margin: 22px 0; }
+.public-address-examples li { display: grid; grid-template-columns: 64px minmax(0,1fr); gap: 12px; align-items: center; margin-bottom: 15px; }
+.public-address-examples li > span { border: 1px solid #b4281d; color: #b4281d; padding: 5px 3px; text-align: center; font-size: 11px; font-weight: 700; line-height: 1.6; }
+.public-address-examples .genuine > span { color: #fff; background: var(--blue); border-color: var(--blue); }
+.public-address-examples code { border: 1px solid #d1d1cb; padding: 10px; background: #fff; font-family: 'Space Grotesk',sans-serif; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.public-suspicion { border-top: 1px solid #d4d4cd; padding-top: 20px; }
+.public-suspicion h3 { font-size: 16px; font-weight: 700; margin: 0 0 8px; }
+.public-suspicion p { font-size: 14px; color: #44443f; line-height: 1.9; margin: 0; }
+.auth-support-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 18px; padding: 6px 16px; border-top: 1px solid #e3e3de; background: #fff; }
+.auth-support-links a { display: inline-flex; align-items: center; min-height: 40px; color: #555550; font-size: 11px; line-height: 1.8; text-decoration: underline; text-underline-offset: 3px; }
+.reference-content > .auth-support-links { padding: 10px 0 0; border-top: 0; justify-content: flex-start; }
+.auth-main-centered { min-height: max(0px, calc(100dvh - 116px)); }
+@media(max-width: 1100px) {
+ .public-container { width: calc(100% - 80px); }
+ .public-hero-copy { width: 70%; }
+ .public-promises { gap: 35px; }
+ .public-help-grid { grid-template-columns: 220px minmax(0,1fr); gap: 30px; }
+ .public-security { gap: 32px; grid-template-columns: minmax(0,1.8fr) minmax(260px,1fr); }
+ .public-footer-inner { align-items: flex-start; }
+ .public-footer-inner nav { gap: 5px 18px; justify-content: flex-end; }
+}
+@media(max-width: 767px) {
+ .public-container { width: calc(100% - 40px); }
+ .public-header-inner { min-height: 104px; flex-wrap: wrap; padding-top: 18px; gap: 10px; }
+ .public-header-inner .brand img { width: 28px; height: 28px; }
+ .public-header-inner .brand > span { font-size: 25px; }
+ .public-header-inner nav { width: 100%; gap: 23px; min-height: 44px; }
+ .public-header-inner nav a { font-size: 11px; }
+ .public-header-inner nav a[aria-current=page]:after { bottom: 3px; }
+ .public-hero-inner { min-height: 0; padding-top: 48px; padding-bottom: 45px; display: block; }
+ .public-hero-copy { width: 100%; max-width: none; }
+ .public-hero h1 { font-size: clamp(27px,7.55vw,38px); line-height: 1.6; margin: 23px 0 20px; }
+ .public-hero-copy > p { font-size: 14px; line-height: 2; }
+ .public-key-art { width: 380px; right: -155px; top: 35px; transform: none; }
+ .public-actions { flex-direction: column; gap: 10px; margin: 27px 0 18px; }
+ .public-primary, .public-secondary { min-height: 50px; width: 100%; font-size: 13px; padding: 13px 16px; }
+ .public-hero-copy > .public-account-note { font-size: 11px; }
+ .public-site h2 { font-size: 23px; margin-bottom: 22px; }
+ .public-steps { padding-top: 42px; padding-bottom: 43px; }
+ .public-steps ol { grid-template-columns: 1fr; gap: 14px; }
+ .public-steps li { padding: 23px; }
+ .public-step-number { font-size: 27px; margin-bottom: 12px; }
+ .public-steps h3 { font-size: 16px; }
+ .public-steps li p { font-size: 14px; }
+ .public-alternative { margin-top: 24px; font-size: 12px; }
+ .public-promises { grid-template-columns: 1fr; gap: 29px; padding-top: 43px; padding-bottom: 48px; }
+ .public-promises h2 { margin-bottom: 13px; }
+ .public-promises p { font-size: 13px; }
+ .public-promises li { font-size: 13px; padding: 17px 0; gap: 12px; }
+ .public-site .public-site-footer { padding: 27px 0; }
+ .public-footer-inner { flex-direction: column; gap: 18px; }
+ .public-footer-inner nav { width: 100%; justify-content: flex-start; gap: 0 18px; }
+ .public-footer-inner a { font-size: 11px; }
+ .public-page-heading { margin-bottom: 28px; }
+ .public-page-heading h1 { font-size: 29px; line-height: 1.6; margin-bottom: 17px; }
+ .public-page-heading p { font-size: 14px; line-height: 1.9; }
+ .public-help { padding-top: 38px; padding-bottom: 48px; }
+ .public-help-grid { grid-template-columns: 1fr; gap: 32px; }
+ .public-help-nav { position: static; display: grid; grid-template-columns: 1fr; gap: 4px; }
+ .public-help-nav a { font-size: 12px; padding: 11px 13px; background: #f8f8f5; }
+ .public-faq > section { margin-bottom: 40px; }
+ .public-faq h2 { font-size: 21px; margin-bottom: 8px; }
+ .public-faq article { padding: 20px 0; }
+ .public-faq h3 { font-size: 16px; }
+ .public-faq article p { font-size: 14px; line-height: 1.95; }
+ .public-security { grid-template-columns: 1fr; gap: 26px; padding-top: 38px; padding-bottom: 48px; }
+ .public-security .public-page-heading h1 { font-size: clamp(25px,7vw,32px); }
+ .public-safety-rules li { gap: 14px; padding: 22px 0 25px; }
+ .public-safety-rules li > span { font-size: 25px; }
+ .public-safety-rules h2 { font-size: 19px; margin-bottom: 8px; }
+ .public-safety-rules p { font-size: 14px; line-height: 1.95; }
+ .public-address-guide { padding: 24px 20px; }
+ .public-address-guide h2 { font-size: 20px; margin-bottom: 14px; }
+ .public-address-examples li { grid-template-columns: 64px minmax(0,1fr); }
+}

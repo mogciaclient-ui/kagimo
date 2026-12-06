@@ -1,0 +1,1 @@
+![kagimo.](public/logo.svg)

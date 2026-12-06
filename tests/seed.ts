@@ -1,0 +1,57 @@
+import {readFile,rm,mkdir} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
+import {hash} from '../src/lib/core';
+await mkdir('.local',{recursive:true});await rm('.local/e2e-db',{recursive:true,force:true});
+const db=new PGlite('.local/e2e-db',{extensions:{pgcrypto}});
+await db.exec(await readFile('db/001-init.sql','utf8'));
+await db.exec(await readFile('db/002-contracts.sql','utf8'));
+await db.exec(await readFile('db/003-contracts-step2.sql','utf8'));
+const {rows}=await db.query<{id:string}>('INSERT INTO organizations(name) VALUES($1) RETURNING id',['MOGCIA']);
+await db.query(`INSERT INTO invitations(organization_id,name,email,roles,is_admin,token_hash) VALUES($1,'山田 太郎','taro@example.com','{"signal":"owner"}',true,$2)`,[rows[0].id,hash('e2e-invitation-only-not-for-production')]);
+const mobile=(await db.query<{id:string}>(`INSERT INTO invitations(organization_id,name,email,roles,token_hash) VALUES($1,'佐藤 花子','hanako@example.com','{"signal":"viewer"}',$2) RETURNING id`,[rows[0].id,hash('e2e-mobile-invitation-only')])).rows[0];
+await db.query(`INSERT INTO invitations(organization_id,name,email,roles,token_hash,expires_at) VALUES($1,'期限切れの招待','expired@example.com','{"signal":"viewer"}',$2,now()-interval '1 hour')`,[rows[0].id,hash('e2e-expired-invitation')]);
+await db.query(`INSERT INTO enrollment_transfers(invitation_id,token_hash,expires_at) VALUES($1,$2,now()-interval '1 minute')`,[mobile.id,hash('e2e-expired-transfer')]);
+await db.query(`INSERT INTO login_requests(id,product_id,qr_secret_hash,browser_secret_hash,number,candidates,expires_at) VALUES('11111111-2222-4333-8444-555555555555','signal',$1,$2,42,'[24,42,85]',now()-interval '1 minute')`,[hash('e2e-expired-qr'),hash('e2e-expired-browser')]);
+
+const staffIds:Record<string,{user:string;credential:string}>={};
+for(const [index,role,status] of [[1,'owner','active'],[2,'viewer','active'],[3,'viewer','suspended']] as const){
+ const user=(await db.query<{id:string}>("INSERT INTO users(name,email) VALUES($1,$2) RETURNING id",[`社員${index}`,`staff${index}@example.com`])).rows[0].id;
+ const credential=(await db.query<{id:string}>("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,$2,$3,0,'fixture') RETURNING id",[user,`staff-fixture-${index}`,new Uint8Array([1,2,3])])).rows[0].id;
+ staffIds[role+index]={user,credential};
+ await db.query('INSERT INTO staff(user_id,role,status) VALUES($1,$2,$3)',[user,role,status]);
+ await db.query('INSERT INTO staff_sessions(user_id,credential_id,token_hash) VALUES($1,$2,$3)',[user,credential,hash(`e2e-staff-${index}`)]);
+}
+const owner=staffIds.owner1;
+await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[rows[0].id,owner.user]);
+await db.query("INSERT INTO staff_sessions(user_id,credential_id,token_hash,auth_at) VALUES($1,$2,$3,now()-interval '20 minutes')",[owner.user,owner.credential,hash('e2e-staff-stale')]);
+await db.query("INSERT INTO staff_sessions(user_id,credential_id,token_hash,created_at) VALUES($1,$2,$3,now()-interval '5 hours')",[owner.user,owner.credential,hash('e2e-staff-absolute')]);
+await db.query("INSERT INTO staff_sessions(user_id,credential_id,token_hash,last_seen_at) VALUES($1,$2,$3,now()-interval '31 minutes')",[owner.user,owner.credential,hash('e2e-staff-idle')]);
+await db.query("INSERT INTO invitations(organization_id,email,name,roles,reset_user_id,token_hash) VALUES($1,'staff1@example.com','社員1','{}',$2,$3)",[rows[0].id,owner.user,hash('e2e-staff-registration')]);
+await db.query("INSERT INTO products(id,name,client_id) VALUES('roomly','Roomly','roomly') ON CONFLICT DO NOTHING");
+await db.query("INSERT INTO product_api_clients(client_id,product_id,secret_hash) VALUES('signal-contract-test','signal',$1),('roomly-contract-test','roomly',$2)",[hash('e2e-signal-client-secret'),hash('e2e-roomly-client-secret')]);
+const subscription=(await db.query<{id:string}>("INSERT INTO subscriptions(organization_id,product_id,starts_on) VALUES($1,'signal','2026-01-01') RETURNING id",[rows[0].id])).rows[0];
+await db.query("INSERT INTO entitlements(subscription_id,product_id,key,\"limit\") VALUES($1,'signal','sns_accounts',null)",[subscription.id]);
+await db.query("UPDATE contract_integrations SET enabled=true WHERE product_id='signal'");
+
+for(const [index,role,products] of [[4,'manager',['signal']],[5,'support',['signal']],[6,'viewer',['signal']],[7,'manager',['fixture-other']]] as const){
+ const user=(await db.query<{id:string}>('INSERT INTO users(name,email) VALUES($1,$2) RETURNING id',[`担当社員${index}`,`staff${index}@example.com`])).rows[0].id;
+ const credential=(await db.query<{id:string}>("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,$2,$3,0,'fixture') RETURNING id",[user,`staff-fixture-${index}`,new Uint8Array([1,2,3])])).rows[0].id;
+ staffIds[`scoped${index}`]={user,credential};
+ await db.query('INSERT INTO staff(user_id,role,products) VALUES($1,$2,$3)',[user,role,JSON.stringify(products)]);
+ await db.query('INSERT INTO staff_sessions(user_id,credential_id,token_hash) VALUES($1,$2,$3)',[user,credential,hash(`e2e-staff-${index}`)]);
+ if(index===4){await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[rows[0].id,user]);await db.query("INSERT INTO invitations(organization_id,email,name,roles,reset_user_id,token_hash) VALUES($1,'staff4@example.com','担当社員4','{}',$2,$3)",[rows[0].id,user,hash('e2e-manager-registration')]);}
+}
+await db.query("INSERT INTO products(id,name,client_id) VALUES('fixture-other','他プロダクト（テスト）','fixture-other')");
+await db.query("INSERT INTO entitlement_definitions(product_id,key,label,unit) VALUES('fixture-other','seats','テスト項目','個')");
+const scopedCompany=(await db.query<{id:string}>("INSERT INTO organizations(name) VALUES('権限テスト会社') RETURNING id")).rows[0].id;
+const hiddenCompany=(await db.query<{id:string}>("INSERT INTO organizations(name) VALUES('担当外の会社') RETURNING id")).rows[0].id;
+for(const [organization,product] of [[scopedCompany,'signal'],[scopedCompany,'fixture-other'],[hiddenCompany,'fixture-other']]){
+ const sub=(await db.query<{id:string}>("INSERT INTO subscriptions(organization_id,product_id,starts_on,note) VALUES($1,$2,'2026-01-01',$3) RETURNING id",[organization,product,product==='signal'?'公開できるメモ':'out-of-scope-marker'])).rows[0].id;
+ await db.query('INSERT INTO entitlements(subscription_id,product_id,key,"limit") VALUES($1,$2,$3,5)',[sub,product,product==='signal'?'sns_accounts':'seats']);
+ await db.query("INSERT INTO audit_logs(action,organization_id,target,product_id,after_value) VALUES('staff.subscription_updated',$1,$2,$3,$4)",[organization,sub,product,JSON.stringify({note:product==='signal'?'visible':'out-of-scope-marker'})]);
+}
+await db.query("INSERT INTO invitations(organization_id,email,name,is_admin,roles,token_hash) VALUES($1,'admin-step2@example.com','テスト管理者',true,'{\"signal\":\"owner\"}',$2)",[scopedCompany,hash('e2e-step2-admin-invitation')]);
+const reassigned=(await db.query<{id:string}>("INSERT INTO organizations(name,note,created_by) VALUES('作成者でも担当外の会社','out-of-scope-marker',$1) RETURNING id",[staffIds.scoped4.user])).rows[0].id;
+await db.query("INSERT INTO organization_contract_integrations(organization_id,product_id) VALUES($1,'fixture-other')",[reassigned]);
+await db.close();

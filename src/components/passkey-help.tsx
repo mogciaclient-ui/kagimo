@@ -1,0 +1,1 @@
+export function PasskeyHelp(){return <div className="passkey-help"><strong>パスキーが使えないとき</strong><p>アプリ内ブラウザではなく、Safari・Chromeで直接開いてください 画面ロックと、パスキーの保存先の設定もご確認ください</p><p>ご利用環境の案内基準：iOS／iPadOS 16.4以降のSafari、Android 10以降の更新済みChrome 端末・ブラウザ・鍵の組み合わせによって利用できない場合があります</p><a href="/help#passkey-support">対応条件と対処方法を見る ↗</a></div>;}

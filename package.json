@@ -1,0 +1,50 @@
+{
+  "name": "kagimo",
+  "version": "1.0.0",
+  "description": "kagimo. — MOGCIA shared passwordless identity",
+  "main": "index.js",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env.local --import tsx server.ts",
+    "build": "next build",
+    "start": "NODE_ENV=production node --env-file-if-exists=.env.local --import tsx server.ts",
+    "typecheck": "tsc --noEmit",
+    "migrate": "node --env-file-if-exists=.env.local --import tsx scripts/migrate.ts",
+    "bootstrap": "node --env-file-if-exists=.env.local --import tsx scripts/bootstrap.ts",
+    "keys": "node --import tsx scripts/keys.ts",
+    "maintenance": "node --env-file-if-exists=.env.local --import tsx scripts/maintenance.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "preflight:production": "node --env-file-if-exists=.env.production.local --import tsx scripts/production-preflight.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@simplewebauthn/browser": "^14.0.0",
+    "@simplewebauthn/server": "^14.1.0",
+    "next": "^16.5.0",
+    "oidc-provider": "^9.16.0",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "resend": "^6.42.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@types/oidc-provider": "^9.16.0",
+    "@types/pg": "^8.23.1",
+    "@types/pngjs": "^6.0.5",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}

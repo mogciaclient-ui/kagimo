@@ -1,0 +1,6 @@
+import type {Metadata} from 'next';
+import {PublicShell} from '@/components/public-shell';
+import {publicRobots} from '@/lib/public-pages';
+import copy from '../../../content/public/security.json';
+export const metadata:Metadata={title:copy.metadataTitle,description:copy.description,robots:publicRobots,alternates:{canonical:'/security'}};
+export default function Page(){return <PublicShell active="/security"><div className="public-container public-security"><div className="public-security-main"><header className="public-page-heading"><h1>{copy.title}</h1><p>{copy.introduction}</p></header><ol className="public-safety-rules">{copy.rules.map((rule,i)=><li key={rule.title}><span>{String(i+1).padStart(2,'0')}</span><div><h2>{rule.title}</h2>{rule.paragraphs.map(paragraph=><p key={paragraph}>{paragraph}</p>)}</div></li>)}</ol></div><aside className="public-address-guide" aria-labelledby="address-title"><h2 id="address-title">{copy.addressTitle}</h2>{copy.addressParagraphs.map(paragraph=><p key={paragraph}>{paragraph}</p>)}<ul className="public-address-examples">{copy.examples.map(example=><li key={example.address} className={example.genuine?'genuine':'fake'}><span>{example.label}</span><code>{example.address}</code></li>)}</ul><div className="public-suspicion"><h3>{copy.suspicionTitle}</h3><p>{copy.suspicionBody}</p></div></aside></div></PublicShell>;}
