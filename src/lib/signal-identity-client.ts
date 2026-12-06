@@ -15,8 +15,15 @@ export function identityToken(actor:string,authAt:Date|string,body:string,env:No
 export async function syncSignalIdentity(actor:string,authAt:Date|string,change:IdentityChange,fetcher:typeof fetch=fetch){
  const body=JSON.stringify(change);let response:Response;
  try{response=await fetcher(endpoint,{method:'POST',headers:{Authorization:`Bearer ${identityToken(actor,authAt,body)}`,'Content-Type':'application/json'},body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});}catch(error){if(error instanceof HttpError)throw error;throw new HttpError(503,'Signalとの通信を確認できません 同じ設定で再試行できます');}
- if(!response.ok)throw new HttpError(response.status===409?409:503,response.status===409?'Signalの対応付けが競合しています 既存IDを確認してください':'Signal側の権限と管理API設定を確認してください');
- const value=await response.json();
- if(value.subject!==change.subject||typeof value.signalSubject!=='string'||value.enabled!==change.enabled)throw new HttpError(503,'Signalからの確認結果が一致しません');
+ if(!response.ok){
+  if(response.status===400)throw new HttpError(400,'Signal IDと会社の指定を確認してください');
+  if(response.status===409)throw new HttpError(409,'Signalの対応付けが競合しています 既存IDを確認してください');
+  throw new HttpError(503,'Signal側の権限と管理API設定を確認してください');
+ }
+ const reader=response.body?.getReader();if(!reader)throw new HttpError(503,'Signalからの確認結果がありません');
+ const chunks:Uint8Array[]=[];let length=0;
+ try{while(true){const part=await reader.read();if(part.done)break;length+=part.value.length;if(length>8192){await reader.cancel();throw new HttpError(503,'Signalからの確認結果を確認してください');}chunks.push(part.value);}}finally{reader.releaseLock();}
+ const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+ if(value.subject!==change.subject||typeof value.signalSubject!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(value.signalSubject)||value.enabled!==change.enabled)throw new HttpError(503,'Signalからの確認結果が一致しません');
  return {subject:value.subject as string,signalSubject:value.signalSubject as string,enabled:value.enabled as boolean};
 }
