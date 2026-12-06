@@ -1,0 +1,23 @@
+{
+  "host": "www.kagimo.app",
+  "period": "60s",
+  "timeout": "10s",
+  "regions": ["ASIA_PACIFIC", "EUROPE", "USA_OREGON"],
+  "checks": [
+    {"displayName": "kagimo operations", "path": "/api/health/operations", "status": 200, "contains": "\"ready\":true"},
+    {"displayName": "kagimo public site", "path": "/", "status": 200, "contains": "kagimo."}
+  ],
+  "tls": {"enabled": true, "verifyCertificate": true},
+  "alerts": {
+    "metric": "monitoring.googleapis.com/uptime_check/check_passed",
+    "alignmentPeriod": "60s",
+    "aligner": "ALIGN_NEXT_OLDER",
+    "comparison": "COMPARISON_LT",
+    "threshold": 1,
+    "duration": "180s",
+    "failingCheckers": 2,
+    "autoClose": "1800s",
+    "notify": ["OPENED", "CLOSED"],
+    "channelType": "email"
+  }
+}
