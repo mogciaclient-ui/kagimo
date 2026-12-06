@@ -1,4 +1,5 @@
 import pg from 'pg';
+import {databaseOptions} from './database-options';
 // Contract dates are calendar days, never instants in the server timezone.
 pg.types.setTypeParser(1082,value=>value);
 const globalDb = globalThis as unknown as { kagimoPool?: Promise<pg.Pool>; kagimoEmbedded?: {close:()=>Promise<void>} };
@@ -15,7 +16,7 @@ async function connect() {
     const embedded=new PGlite(path,{extensions:{pgcrypto},parsers:{1082:value=>value}});globalDb.kagimoEmbedded=embedded;
     return new pg.Pool({...createPgConfig(embedded),max:1});
   }
-  return new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+  return new pg.Pool(databaseOptions(process.env));
 }
 export function getPool() { return globalDb.kagimoPool ??= connect(); }
 export async function closeDatabase(){
