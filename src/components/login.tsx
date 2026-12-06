@@ -5,17 +5,19 @@ import {Brand,Mark} from './brand';
 import {AuthFrame} from './auth-frame';
 import {api,errorMessage} from '@/lib/client';
 type RequestData={id:string;number:number;qr:string;expiresAt:string;product:string;returnDomain?:string};
-export function Login({intent='service'}:{intent?:'account'|'service'|'staff'}){
+export function Login({intent='service',forceReauth=false}:{intent?:'account'|'service'|'staff';forceReauth?:boolean}){
  const [tab,setTab]=useState<'qr'|'pc'>(intent!=='service'?'pc':'qr');const [request,setRequest]=useState<RequestData|null>(null);
  const [status,setStatus]=useState('pending');const [seconds,setSeconds]=useState(60);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
- const [checkingSession,setCheckingSession]=useState(intent==='staff');
+ const [checkingSession,setCheckingSession]=useState(intent==='staff'&&!forceReauth);
+ const continuation=useRef<Promise<{redirect:string}>|null>(null);
  useEffect(()=>{
-  if(intent!=='staff')return;
+  if(intent!=='staff'||forceReauth)return;
   let active=true;
-  void api<{redirect:string}>('login/staff',{}).then(result=>{if(active)window.location.replace(result.redirect);})
+  continuation.current??=api<{redirect:string}>('login/staff',{});
+  void continuation.current.then(result=>{if(active)window.location.replace(result.redirect);})
    .catch(()=>{if(active)setCheckingSession(false);});
   return()=>{active=false;};
- },[intent]);
+ },[intent,forceReauth]);
  const creating=useRef(false);const mounted=useRef(true);
  const create=useCallback(async()=>{
   if(creating.current)return;creating.current=true;setError('');setStatus('pending');setRequest(null);
