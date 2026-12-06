@@ -14,11 +14,11 @@ const productNames:Record<string,string>={signal:'Signal.',selmo:'selmo.',roomly
 export function Invitation(){
  const fragment=useUrlFragment();
  const [tokens,setTokens]=useState<Tokens>({token:'',transfer:''}),[info,setInfo]=useState<Invite|null>(null),[transfer,setTransfer]=useState<Transfer|null>(null);
- const [mobile,setMobile]=useState(false),[pc,setPc]=useState(false),[busy,setBusy]=useState(false),[done,setDone]=useState(false);
+ const [mobile,setMobile]=useState(false),[pc,setPc]=useState(false),[busy,setBusy]=useState(false),[done,setDone]=useState(false),[completedElsewhere,setCompletedElsewhere]=useState(false);
  const [failure,setFailure]=useState<AuthFailure|null>(null),[device,setDevice]=useState(''),[seconds,setSeconds]=useState(300),[guide,setGuide]=useState('');
  useEffect(()=>{
   if(fragment===null)return;
-  setInfo(null);setTransfer(null);setFailure(null);setPc(false);setDone(false);setGuide('');
+  setInfo(null);setTransfer(null);setFailure(null);setPc(false);setDone(false);setCompletedElsewhere(false);setGuide('');
   const params=new URLSearchParams(fragment);
   const t={token:params.get('token')||'',transfer:params.get('transfer')||''};setTokens(t);
   const isMobile=/iPhone|iPad|Android/.test(navigator.userAgent);setMobile(isMobile);setDevice(automaticDeviceName());
@@ -30,14 +30,14 @@ export function Invitation(){
   return()=>{active=false;};
  },[fragment]);
  useEffect(()=>{
-  if(mobile||!tokens.token||done||failure)return;
+  if(mobile||pc||!tokens.token||done||failure)return;
   let stopped=false;let timer:ReturnType<typeof setTimeout>;
   async function poll(){
-   try{const d=await api<{completed:boolean}>('invitation/status',tokens);if(!stopped&&d.completed){setDone(true);return;}}catch{}
+   try{const d=await api<{completed:boolean}>('invitation/status',tokens);if(!stopped&&d.completed){setCompletedElsewhere(true);setDone(true);return;}}catch{}
    if(!stopped)timer=setTimeout(poll,3000);
   }
   timer=setTimeout(poll,3000);return()=>{stopped=true;clearTimeout(timer);};
- },[tokens,mobile,done,failure]);
+ },[tokens,mobile,pc,done,failure]);
  useEffect(()=>{
   if(!transfer||done)return;
   const timer=setInterval(()=>setSeconds(timeRemaining(transfer.expiresAt)),1000);
@@ -64,7 +64,7 @@ export function Invitation(){
  if(failure)return <AuthErrorScreen failure={failure} proof={failure.kind==='qr-used'?{context:'invitation',...tokens}:undefined}
   onRetry={failure.kind==='register-failed'?register:undefined} onAlternate={failure.kind==='register-failed'&&info?.policy==='all'?alternative:undefined}
   alternateLabel={pc?'スマホで登録する':'スマホを使わずに登録する'} guide={guide}/>;
- if(done)return <AuthFrame centered><section className="auth-error-message" role="status"><AuthSymbol success/><h1>登録できました</h1><p>PCのQRを読むだけでログインできます</p></section><div className="auth-bottom"><a className="auth-primary" href="/account">マイページへ</a></div></AuthFrame>;
+ if(done)return <AuthFrame centered><section className="auth-error-message" role="status"><AuthSymbol success/><h1>{completedElsewhere?'スマホの登録が完了しました':'登録できました'}</h1><p>{completedElsewhere?'このPCではまだログインしていません マイページを開くには、登録したパスキーでこのPCの本人確認をしてください':'PCのQRを読むだけでログインできます'}</p></section><div className="auth-bottom"><a className="auth-primary" href={completedElsewhere?'/login?intent=account':'/account'}>{completedElsewhere?'このPCでログインする':'マイページへ'}</a></div></AuthFrame>;
  if(!info)return <AuthFrame><p className="auth-loading" role="status">招待を確認しています…</p></AuthFrame>;
  if(!mobile&&!pc)return <main className="reference-login reference-invitation"><section className="reference-sidebar" aria-labelledby="invitation-title">
   <header className="reference-brand"><Brand/></header><div className="reference-intro"><div className="reference-product">{info.organization} からの招待</div><h1 id="invitation-title">スマホを鍵として<br/>登録します</h1><p>右のQRをスマホで読み取ると、登録の画面がスマホで開きます スマホに会社のメールを入れる必要はありません</p></div><img className="reference-watermark" src="/logo.svg" alt="" aria-hidden="true"/><p className="reference-return">{info.name} さん（{info.email}）</p>
