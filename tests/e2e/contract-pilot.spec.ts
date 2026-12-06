@@ -1,9 +1,12 @@
 import {test,expect} from '@playwright/test';
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
+import {existsSync} from 'node:fs';
 test('live company-scoped contract API stops Signal decisions and never releases old reservations on resume',async({request})=>{
- const signal=await import(pathToFileURL(path.resolve('.local/signal-login-pilot/lib/kagimo-contract.ts')).href);
- const {seed}=await import(pathToFileURL(path.resolve('.local/signal-login-pilot/lib/seed.ts')).href);
+ const checkout=path.resolve(process.env.SIGNAL_CHECKOUT_PATH||'.local/signal-login-pilot');
+ test.skip(!existsSync(path.join(checkout,'lib/kagimo-contract.ts')),'Prepare the Signal checkout or set SIGNAL_CHECKOUT_PATH');
+ const signal=await import(pathToFileURL(path.join(checkout,'lib/kagimo-contract.ts')).href);
+ const {seed}=await import(pathToFileURL(path.join(checkout,'lib/seed.ts')).href);
  const headers={origin:'http://localhost:43827',cookie:'kg_staff=e2e-staff-1'};
  const organizations=await (await request.get('/api/staff/organizations',{headers})).json(),org=organizations.find((o:any)=>o.name==='MOGCIA');
  const workspace='44444444-4444-4444-8444-444444444444';
