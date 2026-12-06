@@ -2,6 +2,11 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
+  async rewrites(){return [
+    {source:'/oidc/:path*',destination:'/api/identity/oidc/:path*'},
+    {source:'/.well-known/:path*',destination:'/api/identity/.well-known/:path*'},
+    {source:'/interaction/:path*',destination:'/api/identity/interaction/:path*'},
+  ];},
   async headers() {
     return [{ source: '/:path*', headers: [
       { key: 'X-Content-Type-Options', value: 'nosniff' },

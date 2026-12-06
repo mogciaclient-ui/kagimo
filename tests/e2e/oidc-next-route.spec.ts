@@ -1,0 +1,30 @@
+import {test,expect} from '@playwright/test';
+import {createHash,randomBytes} from 'node:crypto';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+
+test('Signal client exchanges a passkey through the Next identity routes',async({page,context,request})=>{
+ const checkout=process.env.SIGNAL_CHECKOUT_PATH;
+ test.skip(!checkout,'Set SIGNAL_CHECKOUT_PATH to the prepared Signal checkout');
+ const fromSignal=createRequire(path.join(path.resolve(checkout!),'package.json'));
+ const oidc=fromSignal('openid-client');
+ const {exchangeKagimo}=fromSignal('./lib/kagimo-oidc.ts');
+ const issuer='http://localhost:43827',callback='http://localhost:4000/auth/callback';
+ const config=await oidc.discovery(new URL(issuer),'signal',{token_endpoint_auth_method:'none'},oidc.None(),{execute:[oidc.allowInsecureRequests,oidc.enableNonRepudiationChecks]});
+ const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');
+ await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ await page.goto('/invite#token=e2e-invitation-only-not-for-production');
+ await page.getByRole('button',{name:'スマホを使えない場合（このPCかセキュリティキーで登録）'}).click();
+ await page.getByRole('button',{name:'この端末を登録',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'登録できました'})).toBeVisible();
+ const verifier=randomBytes(32).toString('base64url'),state=randomBytes(32).toString('hex'),nonce=randomBytes(32).toString('hex');
+ let returned='';page.on('request',req=>{if(req.url().startsWith(`${callback}?`))returned=req.url();});
+ const params=new URLSearchParams({client_id:'signal',redirect_uri:callback,response_type:'code',scope:'openid profile email offline_access',state,nonce,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256',prompt:'login consent',max_age:'0'});
+ await page.goto(`/oidc/auth?${params}`);
+ await page.getByRole('button',{name:'このPCで認証する（PCのパスキー・セキュリティキー）'}).click();
+ await page.getByRole('button',{name:'パスキーでログイン'}).click();
+ await expect.poll(()=>returned).toContain('code=');
+ const result=await exchangeKagimo(config,new URL(returned),{state,nonce,verifier});
+ expect(result.email).toBe('taro@example.com');expect(result.user.email_verified).toBe(true);expect(result.refreshToken).toBeTruthy();
+ await expect(exchangeKagimo(config,new URL(returned),{state,nonce,verifier})).rejects.toThrow();
+});
