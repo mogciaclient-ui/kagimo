@@ -2,6 +2,9 @@ import {readFile,rm,mkdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
 import {hash} from '../src/lib/core';
+import {Pool} from 'pg';
+import {createPgConfig} from '@electric-sql/pglite/node-postgres';
+import {recoverEmployee} from '../src/lib/staff-onboarding';
 await mkdir('.local',{recursive:true});await rm('.local/e2e-db',{recursive:true,force:true});
 const db=new PGlite('.local/e2e-db',{extensions:{pgcrypto}});
 await db.exec(await readFile('db/001-init.sql','utf8'));
@@ -64,4 +67,23 @@ const reassigned=(await db.query<{id:string}>("INSERT INTO organizations(name,no
 await db.query("INSERT INTO organization_contract_integrations(organization_id,product_id) VALUES($1,'fixture-other')",[reassigned]);
 await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[rows[0].id,staffIds.scoped6.user]);
 await db.query("INSERT INTO sessions(token_hash,user_id,credential_id,device_name,kind,expires_at,auth_at) VALUES($1,$2,$3,'fixture','pc',now()+interval '1 hour',now()-interval '2 minutes')",[hash('e2e-scoped-main-fresh-6'),staffIds.scoped6.user,staffIds.scoped6.credential]);
+// Complete the recovery business flow with an in-memory mail transport, then use
+// the resulting invitation in browser tests. No real mail or production identity.
+const recoveryUser=(await db.query<{id:string}>("INSERT INTO users(name,email) VALUES('復旧テスト社員','recovered@example.invalid') RETURNING id")).rows[0].id;
+await db.query("INSERT INTO staff(user_id,role,products) VALUES($1,'manager','[\"signal\"]')",[recoveryUser]);
+await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[rows[0].id,recoveryUser]);
+await db.query("INSERT INTO product_roles(membership_id,product,role) SELECT id,'signal','editor' FROM memberships WHERE user_id=$1",[recoveryUser]);
+await db.query("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,'recovery-old-key',$2,0,'紛失したスマホ')",[recoveryUser,new Uint8Array([1,2,3])]);
+const recoveryPool=new Pool({...createPgConfig(db),max:1});
+const globalDb=globalThis as unknown as {kagimoPool?:Promise<Pool>};globalDb.kagimoPool=Promise.resolve(recoveryPool);
+try{
+ await recoverEmployee({user_id:owner.user,role:'owner',products:[],auth_at:new Date()},{userId:recoveryUser,organizationId:rows[0].id,reason:'Fixture recovery verified by phone',identityVerified:true},{send:async()=>{},sync:async()=>{throw Error('No Signal identity in fixture');}});
+ await db.query('UPDATE invitations SET token_hash=$1 WHERE reset_user_id=$2 AND revoked_at IS NULL',[hash('e2e-recovery-invitation'),recoveryUser]);
+}finally{delete globalDb.kagimoPool;await recoveryPool.end();}
+const lostUser=(await db.query<{id:string}>("INSERT INTO users(name,email) VALUES('紛失操作テスト社員','lost-phone@example.invalid') RETURNING id")).rows[0].id;
+await db.query("INSERT INTO staff(user_id,role,products) VALUES($1,'manager','[\"signal\"]')",[lostUser]);
+await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[rows[0].id,lostUser]);
+const lostKey=(await db.query<{id:string}>("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,'recovery-operation-key',$2,0,'紛失したスマホ') RETURNING id",[lostUser,new Uint8Array([1,2,3])])).rows[0].id;
+await db.query('INSERT INTO staff_sessions(user_id,credential_id,token_hash) VALUES($1,$2,$3)',[lostUser,lostKey,hash('e2e-staff-recovery')]);
+await db.query("INSERT INTO invitations(organization_id,email,name,roles,reset_user_id,token_hash) VALUES($1,'lost-phone@example.invalid','紛失操作テスト社員','{}',$2,$3)",[rows[0].id,lostUser,hash('e2e-old-recovery-invitation')]);
 await db.close();

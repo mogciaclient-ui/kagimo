@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
+import {createPgConfig} from '@electric-sql/pglite/node-postgres';
+import {Pool} from 'pg';
+import {recoverEmployee,configureSignalLogin} from '../src/lib/staff-onboarding';
+import {signalLoginAuthorized} from '../src/lib/signal-login-policy';
+test('lost-device recovery revokes old authentication, preserves identity and permissions, and fails closed',async()=>{
+ const db=new PGlite('memory://',{extensions:{pgcrypto}}),pool=new Pool({...createPgConfig(db),max:1});
+ const globalDb=globalThis as unknown as {kagimoPool?:Promise<Pool>};globalDb.kagimoPool=Promise.resolve(pool);
+ try{
+  for(const f of ['001-init','002-contracts','003-contracts-step2','004-staff-auth-time','005-operations','006-staff-onboarding'])await db.exec(await readFile(`db/${f}.sql`,'utf8'));
+  const org=(await db.query<any>("INSERT INTO organizations(name) VALUES('Recovery fixture') RETURNING id")).rows[0].id;
+  const owner=(await db.query<any>("INSERT INTO users(name,email) VALUES('Owner','recovery-owner@example.invalid') RETURNING id")).rows[0].id;
+  const person=(await db.query<any>("INSERT INTO users(name,email) VALUES('Employee','recovery-person@example.invalid') RETURNING id")).rows[0].id;
+  for(const [user,role] of [[owner,'owner'],[person,'manager']]){await db.query('INSERT INTO staff(user_id,role) VALUES($1,$2)',[user,role]);await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[org,user]);}
+  await db.query("INSERT INTO product_roles(membership_id,product,role) SELECT id,'signal','editor' FROM memberships WHERE user_id=$1",[person]);
+  const key=(await db.query<any>("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,'lost-fixture-key',$2,0,'Lost phone') RETURNING id",[person,new Uint8Array([1])])).rows[0].id;
+  await db.query("INSERT INTO sessions(user_id,credential_id,token_hash,kind,device_name,expires_at) VALUES($1,$2,'lost-session','mobile','Lost phone',now()+interval '1 day')",[person,key]);
+  await db.query("INSERT INTO staff_sessions(user_id,credential_id,token_hash) VALUES($1,$2,'lost-staff-session')",[person,key]);
+  await db.query("INSERT INTO staff_exchanges(user_id,credential_id,token_hash) VALUES($1,$2,'lost-exchange')",[person,key]);
+  await db.query("INSERT INTO product_sessions(user_id,product_id) VALUES($1,'signal')",[person]);
+  await db.query("INSERT INTO device_enrollments(user_id,token_hash) VALUES($1,'lost-pair')",[person]);
+  const invite=(await db.query<any>("INSERT INTO invitations(organization_id,email,name,roles,token_hash,reset_user_id) VALUES($1,'recovery-person@example.invalid','Employee','{}','old-invite',$2) RETURNING id",[org,person])).rows[0].id;
+  await db.query("INSERT INTO enrollment_transfers(invitation_id,token_hash) VALUES($1,'lost-transfer')",[invite]);
+  await db.query("INSERT INTO webauthn_challenges(browser_hash,challenge,purpose,context) VALUES('fixture','fixture','register',$1)",[JSON.stringify({invitationId:invite,userId:person})]);
+  await db.query("INSERT INTO oidc_store(model,id,payload) VALUES('Grant','old-grant',$1),('AccessToken','old-token','{\"grantId\":\"old-grant\"}')",[JSON.stringify({accountId:person})]);
+  await db.query("INSERT INTO login_requests(product_id,qr_secret_hash,browser_secret_hash,number,candidates,user_id,credential_id,status) VALUES('signal','fixture','fixture',42,'[12,42,67]',$1,$2,'approved')",[person,key]);
+  await db.query("INSERT INTO signal_login_access(user_id,organization_id,enabled,signal_subject,requested_signal_subject,sync_status,operation_id) VALUES($1,$2,true,'original-uid','original-uid','ready',gen_random_uuid())",[person,org]);
+  const actor={user_id:owner,role:'owner',products:[],auth_at:new Date()};
+  const input={userId:person,organizationId:org,reason:'Identity verified by phone',identityVerified:true};
+  let mails=0,syncs=0;
+  const send=async (_e:any,_n:any,_o:any,link:any)=>{mails++;assert.match(link,/\/invite#token=/);};
+  const sync=async (_a:any,_t:any,c:any)=>{syncs++;assert.equal(c.enabled,false);assert.equal(c.signalSubject,'original-uid');return {subject:person,signalSubject:'original-uid',enabled:false};};
+  for(const [a,i] of [[{...actor,role:'manager'},input],[{...actor,auth_at:new Date(Date.now()-601000)},input],[actor,{...input,userId:owner}],[actor,{...input,identityVerified:false}],[actor,{...input,reason:''}],[actor,{...input,organizationId:'00000000-0000-4000-8000-000000000000'}]] as const)await assert.rejects(()=>recoverEmployee(a,i,{send,sync}));
+  assert.equal(mails,0);assert.equal(syncs,0);
+  assert.deepEqual(await recoverEmployee(actor,input,{send,sync}),{ok:true,signalStopped:true});
+  for(const table of ['credentials','sessions','staff_sessions','product_sessions'])assert.equal((await db.query<any>(`SELECT count(*)::int AS n FROM ${table} WHERE user_id=$1 AND revoked_at IS NULL`,[person])).rows[0].n,0,table);
+  for(const table of ['staff_exchanges','device_enrollments','enrollment_transfers','webauthn_challenges','oidc_store'])assert.equal((await db.query<any>(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n,0,table);
+  assert.equal((await db.query<any>('SELECT status FROM login_requests')).rows[0].status,'denied');
+  const invitation=(await db.query<any>('SELECT * FROM invitations WHERE reset_user_id=$1 AND revoked_at IS NULL',[person])).rows[0];
+  assert.equal(invitation.name,'Employee');assert.deepEqual(invitation.roles,{signal:'editor'});
+  assert.equal((await db.query<any>('SELECT role FROM staff WHERE user_id=$1',[person])).rows[0].role,'manager');
+  assert.equal(await signalLoginAuthorized(person),false);
+  const access=(await db.query<any>('SELECT * FROM signal_login_access WHERE user_id=$1',[person])).rows[0];
+  await assert.rejects(()=>configureSignalLogin(actor,{...input,enabled:true,revision:access.revision},sync));
+  assert.equal(syncs,1);
+  const failed=await recoverEmployee(actor,input,{send,sync:async()=>{throw Error('Unavailable');}});
+  assert.equal(failed.signalStopped,false);assert.equal(await signalLoginAuthorized(person),false);
+  await assert.rejects(()=>recoverEmployee(actor,input,{send:async()=>{throw Error('Mail failed');},sync}));
+  assert.equal((await db.query<any>('SELECT count(*)::int AS n FROM invitations WHERE reset_user_id=$1 AND revoked_at IS NULL',[person])).rows[0].n,0);
+  assert.equal((await db.query<any>("SELECT count(*)::int AS n FROM audit_logs WHERE action='staff.credential_recovery' AND target=$1",[person])).rows[0].n,3);
+ }finally{delete globalDb.kagimoPool;await pool.end();await db.close();}
+});

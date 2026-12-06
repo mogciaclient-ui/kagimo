@@ -50,6 +50,8 @@ export async function finishRegistration(response: RegistrationResponseJSON, dev
  const {credential}=verification.registrationInfo;
  const context=challenge.context;
  const result=await transaction(async db=>{
+  // Recovery and enrollment take the user lock before invitation/credential locks.
+  await db.query('SELECT id FROM users WHERE id=$1 FOR UPDATE',[context.userId]);
   const {rows}=await db.query(`SELECT i.*,o.auth_policy,o.name AS organization_name,o.status AS organization_status FROM invitations i JOIN organizations o ON o.id=i.organization_id
   WHERE i.id=$1 FOR UPDATE OF i`,[context.invitationId]);
   const i=rows[0];
@@ -68,8 +70,10 @@ export async function finishRegistration(response: RegistrationResponseJSON, dev
   const user=(await db.query('SELECT * FROM users WHERE email=$1 FOR UPDATE',[i.email])).rows[0];
   assert(user.id===context.userId && user.status==='active','このアカウントは登録できません',403);
   const member=(await db.query(`INSERT INTO memberships(organization_id,user_id,is_admin) VALUES($1,$2,$3)
-  ON CONFLICT(organization_id,user_id) DO UPDATE SET status='active' RETURNING id`,[i.organization_id,user.id,i.is_admin])).rows[0];
-  for(const [product,role] of Object.entries(i.roles)) await db.query(`INSERT INTO product_roles(membership_id,product,role) VALUES($1,$2,$3)
+  ON CONFLICT(organization_id,user_id) DO UPDATE SET status=memberships.status WHERE memberships.status='active' RETURNING id`,[i.organization_id,user.id,i.is_admin])).rows[0];
+  assert(member,'停止中の所属には登録できません',403);
+  // Reset invitations restore the key only, never permissions from an old snapshot.
+  if(!i.reset_user_id)for(const [product,role] of Object.entries(i.roles)) await db.query(`INSERT INTO product_roles(membership_id,product,role) VALUES($1,$2,$3)
   ON CONFLICT(membership_id,product) DO UPDATE SET role=EXCLUDED.role`,[member.id,product,role]);
   const c=(await db.query(`INSERT INTO credentials(user_id,credential_id,public_key,sign_count,transports,device_name) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
   [user.id,credential.id,Buffer.from(credential.publicKey),credential.counter,JSON.stringify(credential.transports||[]),device.slice(0,100)])).rows[0];

@@ -57,6 +57,6 @@ test('plan defaults are editable per company and retirement leaves existing cont
 });
 test('owner edits employee roles and product assignments from the screen',async({page,context,playwright})=>{
  await context.addCookies([{name:'kg_staff',value:'e2e-staff-1',url:base}]);await page.goto('/staff');await page.getByRole('button',{name:'MOGCIAの社員',exact:true}).click();
- const form=page.locator('form').filter({has:page.getByRole('heading',{name:'担当社員7',exact:true})});await form.getByRole('combobox',{name:'権限',exact:true}).selectOption('support');await form.getByLabel('他プロダクト（テスト）',{exact:true}).uncheck();await form.getByLabel('Signal.',{exact:true}).check();await form.getByRole('button',{name:'変更する',exact:true}).click();await expect(page.getByRole('status')).toContainText('社員の設定を保存しました');
+ const form=page.locator('form').filter({has:page.getByRole('heading',{name:'担当社員7',exact:true})});await form.getByRole('combobox',{name:'権限',exact:true}).selectOption('support');await form.getByLabel('他プロダクト（テスト）',{exact:true}).uncheck();await form.getByLabel('Signal.',{exact:true}).check();await form.getByRole('button',{name:'変更する',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'社員の設定を保存しました'})).toBeVisible();
  const owner=await staff(playwright,'e2e-staff-1');const employee=(await (await owner.get('/api/staff/staff')).json()).find((e:{email:string})=>e.email==='staff7@example.com');expect(employee.role).toBe('support');expect(employee.products).toEqual(['signal']);await owner.dispose();
 });

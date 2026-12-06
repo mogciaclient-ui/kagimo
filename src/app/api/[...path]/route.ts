@@ -11,6 +11,7 @@ import {generateRegistrationOptions,verifyRegistrationResponse} from '@simpleweb
 import {rpID} from '@/lib/core';
 import {staffRedirect} from '@/lib/staff-auth';
 import {contractAllowed} from '@/lib/contracts';
+import {revokeAuthentication} from '@/lib/credential-recovery';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 type Body = Record<string, any>; // Request fields are validated at the boundary for each operation.
@@ -110,6 +111,8 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
   if(result.context.enrollmentId) {
    const s=await session(false,true);assert(s.user_id===result.userId,'元の端末と同じアカウントで確認してください',403);
    await transaction(async db=>{
+    await db.query('SELECT id FROM users WHERE id=$1 FOR UPDATE',[s.user_id]);
+    assert((await db.query('SELECT 1 FROM credentials WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL',[result.credentialId,s.user_id])).rowCount,'元の鍵は停止されています',403);
     const p=(await db.query(`SELECT * FROM device_enrollments WHERE id=$1 AND user_id=$2 AND status='ready' AND expires_at>now() FOR UPDATE`,[result.context.enrollmentId,result.userId])).rows[0];
     assert(p,'追加の要求が期限切れ、または使用済みです',410);
     const c=p.credential_data;
@@ -297,13 +300,12 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
   if(body.resetUserId) {
    const target=(await query('SELECT u.* FROM users u JOIN memberships m ON m.user_id=u.id WHERE u.id=$1 AND m.organization_id=$2',[id(body.resetUserId),s.membership.organization_id])).rows[0];
    assert(target && target.email===email,'対象のメンバーを確認できません',403);resetUserId=target.id;
+   assert(target.id!==s.user_id,'自分の鍵は復旧できません 別の管理者に依頼してください',403);
+   assert(!(await query('SELECT 1 FROM staff WHERE user_id=$1',[target.id])).rowCount,'MOGCIA社員の鍵は社員管理画面からownerが復旧してください',403);
   }
   const invitation=await transaction(async db=>{
    if(resetUserId) {
-    await db.query('UPDATE credentials SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[resetUserId]);
-    await db.query('UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[resetUserId]);
-    await db.query(`DELETE FROM oidc_store WHERE payload->>'accountId'=$1`,[resetUserId]);
-    await db.query('UPDATE product_sessions SET revoked_at=now() WHERE user_id=$1',[resetUserId]);
+    await revokeAuthentication(db,resetUserId);
    }
    await db.query('UPDATE invitations SET revoked_at=now(),delivery_failed=false WHERE email=$1 AND organization_id=$2 AND used_at IS NULL',[email,s.membership.organization_id]);
    return (await db.query(`INSERT INTO invitations(organization_id,email,name,roles,token_hash,invited_by,reset_user_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,

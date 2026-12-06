@@ -1,4 +1,4 @@
-import {inviteEmployee,reinviteEmployee,configureSignalLogin} from '@/lib/staff-onboarding';
+import {inviteEmployee,reinviteEmployee,configureSignalLogin,recoverEmployee} from '@/lib/staff-onboarding';
 import {flushWebhooks} from '@/lib/webhook-delivery';
 import {rateLimit} from '@/lib/security';
 import {authorizeStaff,staffScope,requireStaffFresh} from '@/lib/staff-policy';
@@ -76,6 +76,7 @@ async function handle(req:NextRequest){
    requireStaffFresh(s);await rateLimit(`staff-onboarding:${s.user_id}`,20,3600);
    if(path[1]==='invite')return json(await inviteEmployee(s,body),201);
    if(path[1]==='reinvite')return json(await reinviteEmployee(s,body));
+   if(path[1]==='recovery')return json(await recoverEmployee(s,body));
    if(path[1]==='signal')return json(await configureSignalLogin(s,body));
    throw new HttpError(404,'見つかりません');
   }
@@ -141,6 +142,7 @@ async function handle(req:NextRequest){
   const registered=(await query(`SELECT u.id,u.name,u.email,m.id AS membership_id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=$1 AND m.is_admin AND m.status='active' AND u.status='active' AND u.email=$2`,[orgId,email])).rows[0];
   const pending=(await query('SELECT name,email,roles FROM invitations WHERE organization_id=$1 AND is_admin AND email=$2 AND used_at IS NULL AND (revoked_at IS NULL OR delivery_failed) ORDER BY expires_at DESC LIMIT 1',[orgId,email])).rows[0];
   assert(registered||pending,'会社の管理者が見つかりません',404);
+  if(registered)assert(!(await query('SELECT 1 FROM staff WHERE user_id=$1',[registered.id])).rowCount,'MOGCIA社員の鍵は社員管理画面からownerが復旧してください',403);
   if(!registered)assert(!(await query('SELECT 1 FROM users WHERE email=$1',[email])).rowCount,'停止中または別会社のアカウントには招待できません',409);
   assert(process.env.RESEND_API_KEY,'メールの設定が必要です',503);
   const target=registered||pending,token=secret(),reason=text(body.reason||'管理者の再招待');
