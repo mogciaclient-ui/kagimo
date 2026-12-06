@@ -4,7 +4,7 @@ export function productionReadiness(env:NodeJS.ProcessEnv):ReadinessCheck[]{
  const checks:ReadinessCheck[]=[];
  const add=(name:string,ok:boolean,requirement:string)=>checks.push({name,ok,requirement});
  const configured=(value:string|undefined)=>Boolean(value?.trim())&&!/^(?:<|replace|change|example|todo)/i.test(value!.trim());
- add('APP_ORIGIN',env.APP_ORIGIN==='https://kagimo.app','https://kagimo.app に固定');
+ add('APP_ORIGIN',['https://kagimo.app','https://www.kagimo.app'].includes(env.APP_ORIGIN||''),'公開するkagimo.appまたはwww.kagimo.appのHTTPS originと一致');
  add('ADMIN_ORIGIN',env.ADMIN_ORIGIN==='https://admin.kagimo.app','https://admin.kagimo.app に固定');
  add('RP_ID',env.RP_ID==='kagimo.app','kagimo.app に固定');
  add('LOCAL_DATABASE',!env.LOCAL_DATABASE,'本番では組み込みDBを無効化');

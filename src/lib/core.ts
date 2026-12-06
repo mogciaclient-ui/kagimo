@@ -1,5 +1,5 @@
 import {createHash,randomBytes} from 'node:crypto';
-export const origin = process.env.APP_ORIGIN || (process.env.NODE_ENV==='production'?'https://kagimo.app':'http://localhost:3000');
+export const origin = process.env.APP_ORIGIN || (process.env.NODE_ENV==='production'?'https://www.kagimo.app':'http://localhost:3000');
 export const rpID = process.env.RP_ID || (process.env.NODE_ENV==='production'?'kagimo.app':'localhost');
 export const secure = new URL(origin).protocol === 'https:';
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');

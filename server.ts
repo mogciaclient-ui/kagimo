@@ -8,7 +8,7 @@ import {signInteraction,readInteraction} from './src/lib/interaction';
 import {query} from './src/lib/db';
 const dev=process.env.NODE_ENV!=='production';
 if(!dev){for(const name of ['DATABASE_URL','RESEND_API_KEY','OIDC_JWKS','OIDC_COOKIE_KEYS','SIGNAL_REDIRECT_URI'])if(!process.env[name])throw new Error(`${name} is required in production`);}
-if(!dev&&(!secure||origin!=='https://kagimo.app'||rpID!=='kagimo.app'))throw new Error('Production requires APP_ORIGIN=https://kagimo.app and RP_ID=kagimo.app');
+if(!dev&&(!secure||!['https://kagimo.app','https://www.kagimo.app'].includes(origin)||rpID!=='kagimo.app'))throw new Error('Production requires a kagimo.app HTTPS origin and RP_ID=kagimo.app');
 const port=Number(process.env.PORT||3000);const app=next({dev,hostname:'0.0.0.0',port});
 await app.prepare();
 const provider=createProvider(origin);

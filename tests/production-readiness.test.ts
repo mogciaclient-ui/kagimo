@@ -9,7 +9,8 @@ function environment():NodeJS.ProcessEnv{return {NODE_ENV:'production',
  OIDC_COOKIE_KEYS:randomBytes(48).toString('base64url'),OIDC_JWKS:JSON.stringify({keys:[{...privateKey.export({format:'jwk'}),kid:'test',alg:'RS256',use:'sig'}]})
 };}
 test('production preflight accepts Cloud SQL socket configuration without exposing credentials',()=>{
- const env=environment(),checks=productionReadiness(env);assert.ok(checks.every(check=>check.ok));
+ const env=environment(),checks=productionReadiness(env);
+ assert.ok(productionReadiness({...env,APP_ORIGIN:'https://www.kagimo.app'}).every(check=>check.ok));assert.ok(checks.every(check=>check.ok));
  const output=JSON.stringify(checks);for(const secret of [env.DATABASE_URL,env.RESEND_API_KEY,env.OIDC_COOKIE_KEYS,env.OIDC_JWKS])assert.ok(!output.includes(secret!));
 });
 test('production preflight refuses local database, mismatched RP/callback and public-only signing keys',()=>{
