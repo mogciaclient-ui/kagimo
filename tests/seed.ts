@@ -1,3 +1,5 @@
+import {createCustomerCompany} from '../src/lib/company-onboarding';
+import {inviteCustomer,configureCustomerSignal} from '../src/lib/customer-onboarding';
 import {readFile,rm,mkdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
@@ -80,6 +82,10 @@ const globalDb=globalThis as unknown as {kagimoPool?:Promise<Pool>};globalDb.kag
 try{
  await recoverEmployee({user_id:owner.user,role:'owner',products:[],auth_at:new Date()},{userId:recoveryUser,organizationId:rows[0].id,reason:'Fixture recovery verified by phone',identityVerified:true},{send:async()=>{},sync:async()=>{throw Error('No Signal identity in fixture');}});
  await db.query('UPDATE invitations SET token_hash=$1 WHERE reset_user_id=$2 AND revoked_at IS NULL',[hash('e2e-recovery-invitation'),recoveryUser]);
+ const companyActor={user_id:owner.user,role:'owner',products:[],auth_at:new Date()};
+ const sameEmailCompany=await createCustomerCompany(companyActor,{name:'ZZ Same-email fixture',adminName:'同じメールの管理者',adminEmail:'same-email-admin@example.invalid',productId:'signal'},async()=>{throw Error('Company registration must not send mail');});
+ await inviteCustomer(companyActor,{organizationId:sameEmailCompany.organization.id,name:'同じメールの管理者',email:'same-email-admin@example.invalid',role:'owner'},{send:async()=>{},configure:async(a,c)=>configureCustomerSignal(a,c,async(_a,_t,change)=>({subject:change.subject,signalSubject:'kagimo_customer_'+change.subject,enabled:change.enabled}))});
+ await db.query('UPDATE invitations SET token_hash=$1 WHERE email=$2 AND revoked_at IS NULL',[hash('e2e-same-email-administrator'),'same-email-admin@example.invalid']);
 }finally{delete globalDb.kagimoPool;await recoveryPool.end();}
 const lostUser=(await db.query<{id:string}>("INSERT INTO users(name,email) VALUES('紛失操作テスト社員','lost-phone@example.invalid') RETURNING id")).rows[0].id;
 await db.query("INSERT INTO staff(user_id,role,products) VALUES($1,'manager','[\"signal\"]')",[lostUser]);

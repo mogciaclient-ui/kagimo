@@ -28,7 +28,7 @@ test('customers get company-only roles; failed issuance cannot send an invitatio
   const membership=(await db.query<{is_admin:boolean;role:string}>("SELECT m.is_admin,p.role FROM memberships m JOIN product_roles p ON p.membership_id=m.id WHERE m.user_id=$1",[created.userId])).rows[0];
   assert.equal(membership.is_admin,false);assert.equal(membership.role,'viewer');
   await assert.rejects(()=>sendCustomerInvitation(actor,{organizationId:org,userId:created.userId},send));assert.equal(mails,0);
-  await assert.rejects(()=>inviteCustomer(actor,input,{send,configure:configureCustomerSignal}));
+  const retry=await inviteCustomer(actor,input,{send,configure:async()=>{throw Error('Still unavailable');}});assert.equal(retry.userId,created.userId);assert.equal(retry.signalReady,false);assert.equal(mails,0);
   const failed=(await db.query<{revision:number;operation_id:string}>('SELECT revision,operation_id FROM signal_login_access WHERE user_id=$1',[created.userId])).rows[0];
   let operations:string[]=[];
   const sync=async(_a:string,_t:Date|string,c:CustomerIdentityChange)=>{operations.push(c.operationId);assert.equal(c.organizationId,org);assert.equal(c.role,'viewer');return {subject:c.subject,signalSubject:'kagimo_'+c.subject,enabled:c.enabled};};

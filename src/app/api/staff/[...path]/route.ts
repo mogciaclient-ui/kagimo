@@ -1,3 +1,4 @@
+import {createCustomerCompany} from '@/lib/company-onboarding';
 import {listSignalWorkspaces,connectSignalWorkspace} from '@/lib/signal-workspaces';
 import {customerAccounts,inviteCustomer,configureCustomerSignal,sendCustomerInvitation} from '@/lib/customer-onboarding';
 import {inviteEmployee,reinviteEmployee,configureSignalLogin,recoverEmployee} from '@/lib/staff-onboarding';
@@ -137,17 +138,8 @@ async function handle(req:NextRequest){
  }
  if(path[0]==='organizations'&&!path[1]){
   if(req.method==='POST'){
-   authorizeStaff(s,'companies');await rateLimit(`staff-invite:${s.user_id}`,20,3600);const firstProduct=text(body.productId||'signal',100);authorizeStaff(s,'contracts',firstProduct);assert((await query('SELECT 1 FROM products WHERE id=$1',[firstProduct])).rowCount,'プロダクトを確認してください');
-   const name=text(body.name,200),contact=text(body.adminName,100),email=text(body.adminEmail,254).toLowerCase();assert(name&&contact&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'会社名・管理者の名前・メールを確認してください');
-   assert(!(await query('SELECT 1 FROM users WHERE email=$1',[email])).rowCount,'登録済みメールの別会社への追加招待はまだ利用できません 別の管理者メールを指定してください',409);assert(process.env.RESEND_API_KEY,'招待メールの設定が必要です',503);const token=secret();
-   const org=await transaction(async db=>{
-    const org=(await db.query('INSERT INTO organizations(name,contact_name,note,created_by) VALUES($1,$2,$3,$4) RETURNING *',[name,contact,text(body.note||''),s.user_id])).rows[0];
-    await db.query('INSERT INTO organization_contract_integrations(organization_id,product_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[org.id,firstProduct]);
-    await db.query(`INSERT INTO invitations(organization_id,email,name,is_admin,roles,token_hash,invited_by) VALUES($1,$2,$3,true,$6,$4,$5)`,[org.id,email,contact,hash(token),s.user_id,JSON.stringify({[firstProduct]:'owner'})]);
-    await db.query('INSERT INTO audit_logs(action,user_id,organization_id,target,after_value) VALUES($1,$2,$3,$3,$4)',['staff.organization_created',s.user_id,org.id,JSON.stringify(org)]);return org;
-   });
-   try{await sendInvitation(email,contact,name,`${origin}/invite#token=${token}`);}catch{await query('UPDATE invitations SET revoked_at=now(),delivery_failed=true WHERE token_hash=$1',[hash(token)]);return json({organization:org,mailFailed:true},201);}
-   return json({organization:org},201);
+   authorizeStaff(s,'companies');await rateLimit(`staff-invite:${s.user_id}`,20,3600);
+   return json(await createCustomerCompany(s,body),201);
   }
   const search=text(req.nextUrl.searchParams.get('q')||'',200),product=req.nextUrl.searchParams.get('product')||'',status=req.nextUrl.searchParams.get('status')||'';
   if(product)authorizeStaff(s,'read',product);
