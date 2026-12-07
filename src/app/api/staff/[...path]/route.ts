@@ -1,3 +1,4 @@
+import {listSignalWorkspaces,connectSignalWorkspace} from '@/lib/signal-workspaces';
 import {customerAccounts,inviteCustomer,configureCustomerSignal,sendCustomerInvitation} from '@/lib/customer-onboarding';
 import {inviteEmployee,reinviteEmployee,configureSignalLogin,recoverEmployee} from '@/lib/staff-onboarding';
 import {flushWebhooks} from '@/lib/webhook-delivery';
@@ -70,6 +71,19 @@ async function handle(req:NextRequest){
    });
   }
   return json((await query('SELECT * FROM plans WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY product_id,name',[scope])).rows);
+ }
+ if(path[0]==='signal-workspaces'&&path.length===1){
+  authorizeStaff(s,'staff');
+  if(req.method==='GET'){
+   const organizationId=id(req.nextUrl.searchParams.get('organizationId'));
+   if(process.env.SIGNAL_WORKSPACE_MANAGEMENT_ENABLED!=='1')return json({enabled:false,organizationId,current:null,items:[],nextCursor:null});
+   requireStaffFresh(s);await rateLimit(`staff-workspaces-read:${s.user_id}`,60,60);
+   return json({enabled:true,...await listSignalWorkspaces(s,organizationId,text(req.nextUrl.searchParams.get('search')||'',200),req.nextUrl.searchParams.get('after')||undefined)});
+  }
+  assert(req.method==='POST','対応していません',405);requireStaffFresh(s);
+  assert(process.env.SIGNAL_WORKSPACE_MANAGEMENT_ENABLED==='1','Signalの作業場所の接続設定は準備中です',503);
+  await rateLimit(`staff-workspaces-write:${s.user_id}`,20,3600);
+  return json(await connectSignalWorkspace(s,body));
  }
  if(path[0]==='customers'){
   authorizeStaff(s,'staff');

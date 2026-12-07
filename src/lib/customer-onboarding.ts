@@ -1,3 +1,4 @@
+import {listSignalWorkspaces} from './signal-workspaces';
 import {randomUUID} from 'node:crypto';
 import {query,transaction} from './db';
 import {assert,hash,secret,origin,HttpError} from './core';
@@ -49,6 +50,10 @@ export async function inviteCustomer(actor:StaffIdentity,input:Input,services={s
  const name=typeof input.name==='string'?input.name.trim():'',email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
  assert(name.length>0&&name.length<=100&&email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'名前・メールを確認してください');
  assert(typeof input.role==='string'&&['owner','editor','approver','viewer'].includes(input.role),'Signalの権限を確認してください');
+ if(process.env.SIGNAL_WORKSPACE_MANAGEMENT_ENABLED==='1'){
+  const connection=await listSignalWorkspaces(actor,String(input.organizationId));
+  assert(connection.current,'先にこの会社とSignalの作業場所を接続してください',409);
+ }
  const userId=randomUUID();
  await transaction(async db=>{
   const org=(await db.query("SELECT id FROM organizations WHERE id=$1 AND status='active'",[input.organizationId])).rows[0];assert(org,'有効な会社が見つかりません',404);

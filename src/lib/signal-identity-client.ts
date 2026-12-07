@@ -20,6 +20,9 @@ export type CustomerIdentityChange=IdentityChange&{role:'owner'|'editor'|'approv
 export function customerIdentityToken(actor:string,authAt:Date|string,body:string,env:NodeJS.ProcessEnv=process.env,now=Math.floor(Date.now()/1000)){
  return managementToken(actor,authAt,body,customerEndpoint,'signal:customer-identity:write',env,now);
 }
+export function workspaceManagementToken(actor:string,authAt:Date|string,body:string,env:NodeJS.ProcessEnv=process.env,now=Math.floor(Date.now()/1000)){
+ return managementToken(actor,authAt,body,'https://signal-tool.com/api/management/workspace-links','signal:workspace:manage',env,now);
+}
 export async function syncSignalCustomer(actor:string,authAt:Date|string,change:CustomerIdentityChange,fetcher:typeof fetch=fetch){
  if(process.env.SIGNAL_CUSTOMER_IDENTITY_ENABLED!=='1')throw new HttpError(503,'Signalのお客さまアカウント発行は接続準備中です');
  const value=await sendIdentity(customerEndpoint,customerIdentityToken,actor,authAt,change,fetcher);
