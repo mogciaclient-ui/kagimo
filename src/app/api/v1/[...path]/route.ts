@@ -1,3 +1,4 @@
+import {socialLimits} from '@/lib/social-account-limits';
 import {boundedJson,boundedText} from '@/lib/request-body';
 import {NextRequest,NextResponse} from 'next/server';
 import {timingSafeEqual} from 'node:crypto';
@@ -16,11 +17,23 @@ async function handle(req:NextRequest){
   const client=(await query("SELECT * FROM product_api_clients WHERE client_id=$1 AND status='active'",[decoded.slice(0,colon)])).rows[0];
   const actual=hash(decoded.slice(colon+1));assert(client&&timingSafeEqual(Buffer.from(client.secret_hash),Buffer.from(actual)),'クライアント認証に失敗しました',401);
   const form=new URLSearchParams(await boundedText(req));assert(form.get('grant_type')==='client_credentials','grant_typeを確認してください');
-  const token=secret();await query('INSERT INTO product_api_tokens(token_hash,client_id) VALUES($1,$2)',[hash(token),client.client_id]);return json({access_token:token,token_type:'Bearer',expires_in:300,scope:`subscriptions:${client.product_id} usage:${client.product_id}`});
+  const token=secret();await query('INSERT INTO product_api_tokens(token_hash,client_id) VALUES($1,$2)',[hash(token),client.client_id]);return json({access_token:token,token_type:'Bearer',expires_in:300,scope:client.client_id==='signal-social-limits'?'social-limits:signal':`subscriptions:${client.product_id} usage:${client.product_id}`});
  }
  const auth=req.headers.get('authorization')||'';assert(auth.startsWith('Bearer '),'認証が必要です',401);
  const client=(await query(`SELECT c.product_id,c.client_id FROM product_api_tokens t JOIN product_api_clients c ON c.client_id=t.client_id WHERE t.token_hash=$1 AND t.expires_at>now() AND c.status='active'`,[hash(auth.slice(7))])).rows[0];assert(client,'認証の有効期限が切れています',401);
  await rateLimit(`product-api:${client.client_id}`,600,60);
+ if(path[0]==='organizations'&&path[2]==='social-account-limits'&&path.length===3&&req.method==='GET'){
+  assert(client.client_id==='signal-social-limits'&&client.product_id==='signal','接続枠を取得する権限がありません',403);
+  assert(/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(path[1]),'会社を確認してください');
+  return transaction(async db=>{
+   await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+   const org=(await db.query('SELECT id FROM organizations WHERE id=$1',[path[1]])).rows[0];assert(org,'会社が見つかりません',404);
+   const subscription=(await db.query("SELECT s.id FROM subscriptions s JOIN organizations o ON o.id=s.organization_id WHERE s.organization_id=$1 AND s.product_id='signal' AND s.status='active' AND o.status='active' AND s.starts_on<=(now() AT TIME ZONE 'Asia/Tokyo')::date AND (s.ends_on IS NULL OR s.ends_on>=(now() AT TIME ZONE 'Asia/Tokyo')::date) ORDER BY s.updated_at DESC LIMIT 1",[org.id])).rows[0];
+   const limits=subscription?socialLimits(Object.fromEntries((await db.query('SELECT key,\"limit\" FROM entitlements WHERE subscription_id=$1',[subscription.id])).rows.map(r=>[r.key,r.limit===null?null:Number(r.limit)]))):{sns_accounts:0,instagram_accounts:0,facebook_accounts:0,tiktok_accounts:0};
+   return json({organizationId:org.id,limits,active:Boolean(subscription)});
+  });
+ }
+ assert(client.client_id!=='signal-social-limits','接続枠以外の操作はできません',403);
  if(path[0]==='organizations'&&path[2]==='subscriptions'&&path.length===4&&req.method==='GET'){
   if(client.client_id.startsWith('signal-company-'))assert(client.client_id==='signal-company-'+path[1],'この会社の契約だけ参照できます',403);
   assert(path[3]===client.product_id,'他のプロダクトは参照できません',403);

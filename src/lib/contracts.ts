@@ -9,5 +9,8 @@ export async function contractAllowed(userId:string,product:string,organization?
 export function validateLimits(input:unknown,keys:string[]):Record<string,number|null>{
  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('上限を確認してください');
  const entries=Object.entries(input);if(entries.length!==keys.length||entries.some(([key,value])=>!keys.includes(key)||value!==null&&(!Number.isSafeInteger(value)||Number(value)<0)))throw new Error('登録済みの項目ごとに0以上の整数または上限なしを指定してください');
- return Object.fromEntries(entries);
+ const result=Object.fromEntries(entries);const sns=['instagram_accounts','facebook_accounts','tiktok_accounts'];
+ if(keys.includes('sns_accounts')&&sns.every(k=>keys.includes(k))&&sns.some(k=>result[k]!==null))result.sns_accounts=sns.every(k=>result[k]!==null)?sns.reduce((n,k)=>n+Number(result[k]),0):null;
+ if(result.sns_accounts!==null&&result.sns_accounts!==undefined&&!Number.isSafeInteger(result.sns_accounts))throw new Error("接続数の合計を確認してください");
+ return result;
 }

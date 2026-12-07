@@ -183,7 +183,7 @@ async function handle(req:NextRequest){
    const before=body.id?(await db.query('SELECT * FROM subscriptions WHERE id=$1 AND organization_id=$2 AND product_id=$3 FOR UPDATE',[id(body.id),orgId,product])).rows[0]:null;
    if(body.id){assert(before,'契約が見つかりません',404);authorizeStaff(s,'contracts',before.product_id);assert(before.status!=='ended','終了した契約は変更できません',409);assert(before.revision===body.revision,'別の変更があります 再読み込みしてください',409);}
    const old=before?(await db.query('SELECT key,"limit" FROM entitlements WHERE subscription_id=$1',[before.id])).rows:[];
-   const lower=old.some(e=>limits[e.key]!==null&&(e.limit===null||Number(limits[e.key])<Number(e.limit)));
+   const lower=old.some(e=>limits[e.key]!==null&&(e.limit===null||Number(limits[e.key])<Number(e.limit)))||Object.keys(limits).some(key=>key.endsWith("_accounts")&&limits[key]!==null&&!old.some(e=>e.key===key));
    const periodNarrowed=before&&(String(starts)>String(before.starts_on)||ends!==null&&(before.ends_on===null||ends<String(before.ends_on)));if(lower||periodNarrowed)requireStaffFresh(s);
    const usage=(await db.query('SELECT key,value FROM usage_snapshots WHERE organization_id=$1 AND product_id=$2',[orgId,product])).rows;
    const exceeds=usage.some(u=>limits[u.key]!==null&&Number(u.value)>Number(limits[u.key]));assert(!exceeds||body.confirmBelowUsage===true,'現在の使用数を下回ります 既存データを消さず新規追加を止めることを確認してください',409);
