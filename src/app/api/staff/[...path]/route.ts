@@ -1,3 +1,4 @@
+import {customerAccounts,inviteCustomer,configureCustomerSignal,sendCustomerInvitation} from '@/lib/customer-onboarding';
 import {inviteEmployee,reinviteEmployee,configureSignalLogin,recoverEmployee} from '@/lib/staff-onboarding';
 import {flushWebhooks} from '@/lib/webhook-delivery';
 import {rateLimit} from '@/lib/security';
@@ -69,6 +70,17 @@ async function handle(req:NextRequest){
    });
   }
   return json((await query('SELECT * FROM plans WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY product_id,name',[scope])).rows);
+ }
+ if(path[0]==='customers'){
+  authorizeStaff(s,'staff');
+  if(req.method==='GET'&&!path[1])return json({enabled:process.env.SIGNAL_CUSTOMER_IDENTITY_ENABLED==='1',customers:await customerAccounts(s,id(req.nextUrl.searchParams.get('organizationId')))});
+  assert(req.method==='POST','対応していません',405);requireStaffFresh(s);
+  assert(process.env.SIGNAL_CUSTOMER_IDENTITY_ENABLED==='1','Signalのお客さまアカウント発行は接続準備中です',503);
+  await rateLimit(`staff-customer:${s.user_id}`,20,3600);
+  if(path.length===2&&path[1]==='invite')return json(await inviteCustomer(s,body),201);
+  if(path.length===2&&path[1]==='signal')return json(await configureCustomerSignal(s,body));
+  if(path.length===2&&path[1]==='reinvite')return json(await sendCustomerInvitation(s,body));
+  throw new HttpError(404,'見つかりません');
  }
  if(path[0]==='onboarding'){
   authorizeStaff(s,'staff');
