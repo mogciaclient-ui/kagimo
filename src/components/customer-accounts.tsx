@@ -13,7 +13,7 @@ export function CustomerAccounts({organizationId,organizationName,loginURL,works
   setNotice(result.signalReady?(result.registered?'登録済みのパスキーを引き継いでSignal.を発行しました。招待の再送や再登録は不要です。':'Signal.アカウントを発行し、招待メールを送信しました'):'利用者を保存しましたがSignal.の発行が完了していません。一覧から発行を再試行してください。招待メールはまだ送っていません。');
   return result.signalReady;
  }
- return <section className="panel staff-form"><h2>お客さまのSignal.アカウント</h2><p>{organizationName}の利用者を招待します。この会社のSignal.の作業場所への接続が必要です。</p>
+ return <section className="panel staff-form"><h2>お客さまのSignal.アカウント</h2><p>{organizationName}のクライアントは、必要になった時点で招待できます。運営側で利用を始めるための招待は不要です。</p>
  {!data&&!error?<p role="status">アカウントを確認しています…</p>:null}
  {data&&!data.enabled?<p role="status">アカウント発行は接続準備中です。Signal.側の顧客向けAPIの接続完了後に利用できます。</p>:null}
  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget,f=new FormData(form);void run(async()=>{if(await provision(String(f.get('name')),String(f.get('email')),String(f.get('role'))))form.reset();});}}>

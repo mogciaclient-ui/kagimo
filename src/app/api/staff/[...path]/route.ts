@@ -77,9 +77,9 @@ async function handle(req:NextRequest){
   authorizeStaff(s,'staff');
   if(req.method==='GET'){
    const organizationId=id(req.nextUrl.searchParams.get('organizationId'));
-   if(process.env.SIGNAL_WORKSPACE_MANAGEMENT_ENABLED!=='1')return json({enabled:false,organizationId,current:null,items:[],nextCursor:null});
+   if(process.env.SIGNAL_WORKSPACE_MANAGEMENT_ENABLED!=='1')return json({enabled:false,operatorAccessEnabled:process.env.SIGNAL_OPERATOR_ACCESS_ENABLED==='1',organizationId,current:null,items:[],nextCursor:null});
    requireStaffFresh(s);await rateLimit(`staff-workspaces-read:${s.user_id}`,60,60);
-   return json({enabled:true,...await listSignalWorkspaces(s,organizationId,text(req.nextUrl.searchParams.get('search')||'',200),req.nextUrl.searchParams.get('after')||undefined)});
+   return json({enabled:true,operatorAccessEnabled:process.env.SIGNAL_OPERATOR_ACCESS_ENABLED==='1',...await listSignalWorkspaces(s,organizationId,text(req.nextUrl.searchParams.get('search')||'',200),req.nextUrl.searchParams.get('after')||undefined)});
   }
   assert(req.method==='POST','対応していません',405);requireStaffFresh(s);
   assert(process.env.SIGNAL_WORKSPACE_MANAGEMENT_ENABLED==='1','Signalの作業場所の接続設定は準備中です',503);

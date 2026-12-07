@@ -17,20 +17,20 @@ test('company creation defers the invitation and provisions the same administrat
   await db.query("INSERT INTO staff(user_id,role) VALUES($1,'owner')",[owner]);
   const actor={user_id:owner,role:'owner',products:[],auth_at:new Date()};
   const emails:string[]=[];const send=async(email:string)=>{emails.push(email);};
-  const created=await createCustomerCompany(actor,{name:'Customer company',adminName:'First administrator',adminEmail:' SAME@EXAMPLE.INVALID ',productId:'signal'},send);
+  const created=await createCustomerCompany(actor,{name:'Customer company',productId:'signal'},send);
   assert.equal(created.invitationDeferred,true);assert.deepEqual(emails,[]);
-  const accounts=await customerAccounts(actor,created.organization.id);assert.equal(accounts.length,1);assert.equal(accounts[0].email,'same@example.invalid');assert.equal(accounts[0].role,'owner');assert.equal(accounts[0].registered,false);
-  const originalId=accounts[0].id;
-  assert.equal((await db.query<{n:number}>('SELECT count(*)::int AS n FROM invitations WHERE email=$1',['same@example.invalid'])).rows[0].n,0);
+  const accounts=await customerAccounts(actor,created.organization.id);assert.equal(accounts.length,0);
+  assert.equal((await db.query<{n:number}>('SELECT count(*)::int AS n FROM memberships WHERE organization_id=$1',[created.organization.id])).rows[0].n,0);
+  assert.equal((await db.query<{n:number}>('SELECT count(*)::int AS n FROM invitations WHERE organization_id=$1',[created.organization.id])).rows[0].n,0);
   let changes:CustomerIdentityChange[]=[];
   const configure:typeof configureCustomerSignal=async(a,c)=>configureCustomerSignal(a,c,async(_a,_t,change)=>{changes.push(change);return {subject:change.subject,signalSubject:'kagimo_customer_'+change.subject,enabled:change.enabled};});
-  const issued=await inviteCustomer(actor,{organizationId:created.organization.id,name:'Attempted name change',email:'same@example.invalid',role:'viewer'},{send,configure});
-  assert.equal(issued.userId,originalId);assert.equal(issued.mailSent,true);assert.equal(issued.registered,false);assert.deepEqual(emails,['same@example.invalid']);
+  const issued=await inviteCustomer(actor,{organizationId:created.organization.id,name:'First administrator',email:'same@example.invalid',role:'owner'},{send,configure});
+  const originalId=issued.userId;assert.ok(originalId);assert.equal(issued.mailSent,true);assert.equal(issued.registered,false);assert.deepEqual(emails,['same@example.invalid']);
   assert.equal(changes[0].role,'owner');assert.equal(changes[0].name,'First administrator');
   const invitation=(await db.query<{reset_user_id:string;roles:unknown;is_admin:boolean}>('SELECT reset_user_id,roles,is_admin FROM invitations WHERE email=$1',['same@example.invalid'])).rows[0];
-  assert.equal(invitation.reset_user_id,originalId);assert.deepEqual(invitation.roles,{signal:'owner'});assert.equal(invitation.is_admin,true);
+  assert.equal(invitation.reset_user_id,originalId);assert.deepEqual(invitation.roles,{signal:'owner'});assert.equal(invitation.is_admin,false);
   assert.equal((await db.query<{n:number}>('SELECT count(*)::int AS n FROM users WHERE email=$1',['same@example.invalid'])).rows[0].n,1);
-  await assert.rejects(()=>createCustomerCompany(actor,{name:'Other company',adminName:'Different',adminEmail:'same@example.invalid',productId:'signal'},send));
+  const secondCompany=await createCustomerCompany(actor,{name:'Other company',productId:'signal'},send);assert.notEqual(secondCompany.organization.id,created.organization.id);assert.equal(emails.length,1);
   // Existing registered company administrators keep their key, name and role and receive no registration mail.
   const legacyOrg=(await db.query<{id:string}>("INSERT INTO organizations(name) VALUES('Legacy') RETURNING id")).rows[0].id;
   const legacy=(await db.query<{id:string}>("INSERT INTO users(name,email) VALUES('Legacy admin','legacy@example.invalid') RETURNING id")).rows[0].id;

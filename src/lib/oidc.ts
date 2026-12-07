@@ -1,8 +1,7 @@
 import Provider from 'oidc-provider';
 import type { AdapterPayload, Configuration } from 'oidc-provider';
 import {query} from './db';
-import {contractAllowed} from './contracts';
-import {signalLoginAuthorized} from './signal-login-policy';
+import {signalAccess} from './signal-access';
 export class PostgresAdapter {
  constructor(private model:string){}
  async upsert(id:string,payload:AdapterPayload,expiresIn:number){await query(`INSERT INTO oidc_store(model,id,payload,expires_at) VALUES($1,$2,$3,now()+make_interval(secs=>$4))
@@ -30,19 +29,16 @@ export function createProvider(issuer:string) {
   scopes:['openid','profile','email','offline_access'],
   issueRefreshToken:(_ctx,_client,code)=>code.scope?.split(' ').includes('offline_access')===true,
   rotateRefreshToken:true,
-  claims:{openid:['sub','auth_time'],profile:['name','organizations'],email:['email','email_verified']},
+  claims:{openid:['sub','auth_time'],profile:['name','organizations','platform_role'],email:['email','email_verified']},
   ttl:{AccessToken:600,IdToken:600,RefreshToken:43200,AuthorizationCode:60,Interaction:600,Session:43200,Grant:43200},
   routes:{authorization:'/oidc/auth',token:'/oidc/token',userinfo:'/oidc/me',jwks:'/oidc/jwks',end_session:'/oidc/session/end',revocation:'/oidc/token/revocation'},
   interactions:{url:(_ctx,interaction)=>`/interaction/${interaction.uid}`},
   async findAccount(_ctx,sub) {
-   if(!await signalLoginAuthorized(sub))return undefined;
-   const user=(await query(`SELECT u.* FROM users u WHERE u.id=$1 AND u.status='active' AND EXISTS
-   (SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id JOIN product_roles p ON p.membership_id=m.id WHERE m.user_id=u.id AND m.status='active' AND o.status='active' AND p.product='signal')`,[sub])).rows[0];
-   if(!user||!await contractAllowed(sub,'signal'))return undefined;
-   return {accountId:user.id,async claims(){
-    const {rows}=await query(`SELECT o.id,o.name,p.role FROM memberships m JOIN organizations o ON o.id=m.organization_id
-    JOIN product_roles p ON p.membership_id=m.id WHERE m.user_id=$1 AND m.status='active' AND o.status='active' AND p.product='signal'`,[user.id]);
-    return {sub:user.id,name:user.name,email:user.email,email_verified:true,organizations:(await Promise.all(rows.map(async row=>await contractAllowed(sub,'signal',row.id)?row:null))).filter(Boolean)};
+   const access=await signalAccess(sub);if(!access)return undefined;
+   return {accountId:access.user.id,async claims(){
+    const current=await signalAccess(sub);
+    if(!current)return {sub,organizations:[]};
+    return {sub:current.user.id,name:current.user.name,email:current.user.email,email_verified:true,organizations:current.organizations,...(current.operator?{platform_role:'owner'}:{})};
    }};
   },
  };

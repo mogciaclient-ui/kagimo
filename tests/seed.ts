@@ -93,4 +93,15 @@ await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',
 const lostKey=(await db.query<{id:string}>("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,'recovery-operation-key',$2,0,'紛失したスマホ') RETURNING id",[lostUser,new Uint8Array([1,2,3])])).rows[0].id;
 await db.query('INSERT INTO staff_sessions(user_id,credential_id,token_hash) VALUES($1,$2,$3)',[lostUser,lostKey,hash('e2e-staff-recovery')]);
 await db.query("INSERT INTO invitations(organization_id,email,name,roles,reset_user_id,token_hash) VALUES($1,'lost-phone@example.invalid','紛失操作テスト社員','{}',$2,$3)",[rows[0].id,lostUser,hash('e2e-old-recovery-invitation')]);
+// Platform owner has no client membership or Signal product role in the home company.
+const operationalOwner=(await db.query<{id:string}>("INSERT INTO users(name,email) VALUES('運営owner','operator-owner@example.invalid') RETURNING id")).rows[0].id;
+await db.query("INSERT INTO staff(user_id,role) VALUES($1,'owner')",[operationalOwner]);
+await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[rows[0].id,operationalOwner]);
+await db.query("INSERT INTO signal_login_access(user_id,organization_id,enabled,sync_status) VALUES($1,$2,true,'ready')",[operationalOwner,rows[0].id]);
+await db.query("INSERT INTO invitations(organization_id,name,email,roles,reset_user_id,token_hash) VALUES($1,'運営owner','operator-owner@example.invalid','{}',$2,$3)",[rows[0].id,operationalOwner,hash('e2e-operator-owner')]);
+for(const companyName of ['ZZ Operator client A','ZZ Operator client B']){
+ const clientCompany=(await db.query<{id:string}>('INSERT INTO organizations(name) VALUES($1) RETURNING id',[companyName])).rows[0].id;
+ await db.query("INSERT INTO organization_contract_integrations(organization_id,product_id) VALUES($1,'signal')",[clientCompany]);
+ await db.query("INSERT INTO subscriptions(organization_id,product_id,starts_on) VALUES($1,'signal','2020-01-01')",[clientCompany]);
+}
 await db.close();

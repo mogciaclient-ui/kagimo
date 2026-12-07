@@ -1,3 +1,4 @@
+import {signalAccess} from '@/lib/signal-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import QRCode from 'qrcode';
@@ -125,13 +126,15 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
    await expireLogin(result.context.requestId);
    const current=(await query('SELECT * FROM login_requests WHERE id=$1 AND qr_secret_hash=$2',[result.context.requestId,result.context.qrHash])).rows[0];
    assert(current,'このログイン要求を確認できません',404);requirePendingLogin(current);
-   assert(await contractAllowed(result.userId,current.product_id),'このサービスの契約は利用できません',403);
+   const access=current.product_id==='signal'?await signalAccess(result.userId):null;
+   const operator=Boolean(access?.operator);
+   assert(current.product_id==='signal'?Boolean(access):await contractAllowed(result.userId,current.product_id),'このサービスの契約は利用できません',403);
    const {rowCount}=await query(`UPDATE login_requests l SET status='approved',user_id=$2,credential_id=$3,approved_at=now()
     WHERE l.id=$1 AND l.qr_secret_hash=$4 AND l.number=$5 AND l.status IN ('pending','scanned') AND l.expires_at>now()
-    AND EXISTS (SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id JOIN product_roles pr ON pr.membership_id=m.id
-    WHERE m.user_id=$2 AND m.status='active' AND o.status='active' AND pr.product=l.product_id)
+    AND (EXISTS (SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id JOIN product_roles pr ON pr.membership_id=m.id
+    WHERE m.user_id=$2 AND m.status='active' AND o.status='active' AND pr.product=l.product_id) OR ($6 AND l.product_id='signal' AND EXISTS(SELECT 1 FROM staff f WHERE f.user_id=$2 AND f.role='owner' AND f.status='active' AND f.products='[]'::jsonb)))
     AND EXISTS (SELECT 1 FROM credentials c JOIN users u ON u.id=c.user_id WHERE c.id=$3 AND c.revoked_at IS NULL AND u.status='active')`,
-    [result.context.requestId,result.userId,result.credentialId,result.context.qrHash,result.context.number]);
+    [result.context.requestId,result.userId,result.credentialId,result.context.qrHash,result.context.number,operator]);
    assert(rowCount,'この要求は期限切れ、またはこのサービスを利用する権限がありません',403);
    await createSession(result.userId,result.credentialId,ua,'mobile');
    await audit('login.approved',result.userId,result.context.requestId,undefined,req);
@@ -160,9 +163,10 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
    const {rows}=await db.query(`UPDATE login_requests l SET status='completed',completed_at=now()
     WHERE l.id=$1 AND l.browser_secret_hash=$2 AND l.status='approved' AND l.approved_at>now()-interval '30 seconds'
     AND EXISTS(SELECT 1 FROM credentials c JOIN users u ON u.id=c.user_id WHERE c.id=l.credential_id AND c.revoked_at IS NULL AND u.status='active')
-    AND EXISTS(SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id JOIN product_roles p ON p.membership_id=m.id
-    WHERE m.user_id=l.user_id AND m.status='active' AND o.status='active' AND p.product=l.product_id) RETURNING l.*`,[requestId,hash(browser)]);
+    AND (EXISTS(SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id JOIN product_roles p ON p.membership_id=m.id
+    WHERE m.user_id=l.user_id AND m.status='active' AND o.status='active' AND p.product=l.product_id) OR ($3 AND l.product_id='signal' AND EXISTS(SELECT 1 FROM staff f WHERE f.user_id=l.user_id AND f.role='owner' AND f.status='active' AND f.products='[]'::jsonb))) RETURNING l.*`,[requestId,hash(browser),process.env.SIGNAL_OPERATOR_ACCESS_ENABLED==='1']);
    assert(rows[0],'このPCではログインを完了できません QRを表示し直してください',403);
+   if(rows[0].product_id==='signal')assert(await signalAccess(rows[0].user_id,db),'このサービスを利用できません',403);
    await db.query('INSERT INTO product_sessions(user_id,product_id,login_request_id) VALUES($1,$2,$3)',[rows[0].user_id,rows[0].product_id,requestId]);
    return rows[0];
   });
