@@ -56,4 +56,5 @@ export async function createSession(userId: string, credentialId: string, ua: st
  const token=secret();
  await query(`INSERT INTO sessions(token_hash,user_id,credential_id,device_name,kind,expires_at) VALUES($1,$2,$3,$4,$5,now()+make_interval(secs=>$6))`,[hash(token),userId,credentialId,deviceName(ua),kind,kind==='mobile'?2592000:43200]);
  await setCookie('kg_session',token,kind==='mobile'?2592000:43200);
+ return {token};
 }

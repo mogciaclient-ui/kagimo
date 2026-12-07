@@ -101,8 +101,8 @@ export async function finishAuthentication(response: AuthenticationResponseJSON)
   const next=checked.authenticationInfo.newCounter;
   const suspicious=Number(row.sign_count)>0 && next<=Number(row.sign_count);
   await db.query('UPDATE credentials SET sign_count=GREATEST(sign_count,$2),last_used_at=now() WHERE id=$1',[c.id,next]);
-  return {suspicious};
+  return {suspicious,verifiedAt:new Date()};
  });
  if(result.suspicious) { await audit('credential.counter_warning',c.user_id,c.id);await queueSecurityNotice(c.user_id,'登録された鍵の利用回数に変化がありました'); }
- return {userId:c.user_id as string,credentialId:c.id as string,context:challenge.context};
+ return {userId:c.user_id as string,credentialId:c.id as string,context:challenge.context,verifiedAt:result.verifiedAt};
 }
