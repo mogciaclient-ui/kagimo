@@ -1,7 +1,8 @@
-import Provider from 'oidc-provider';
+import Provider, {errors} from 'oidc-provider';
 import type { AdapterPayload, Configuration } from 'oidc-provider';
 import {query} from './db';
 import {signalAccess} from './signal-access';
+import {optionalMilqaClient,milqaAccess,milqaClaims} from './milqa-identity';
 export class PostgresAdapter {
  constructor(private model:string){}
  async upsert(id:string,payload:AdapterPayload,expiresIn:number){await query(`INSERT INTO oidc_store(model,id,payload,expires_at) VALUES($1,$2,$3,now()+make_interval(secs=>$4))
@@ -19,21 +20,32 @@ export function createProvider(issuer:string) {
  const redirect=process.env.SIGNAL_REDIRECT_URI;
  if(!redirect)throw new Error('SIGNAL_REDIRECT_URI is required');
  if(process.env.NODE_ENV==='production' && !redirect.startsWith('https://'))throw new Error('Signal callback must use HTTPS');
+ const milqa=optionalMilqaClient();
  const config:Configuration={
   adapter:PostgresAdapter,
-  clients:[{client_id:clientId,redirect_uris:[redirect],response_types:['code'],grant_types:['authorization_code','refresh_token'],token_endpoint_auth_method:'none',application_type:'web'}],
+  clients:[{client_id:clientId,redirect_uris:[redirect],response_types:['code'],grant_types:['authorization_code','refresh_token'],token_endpoint_auth_method:'none',application_type:'web'},...(milqa?[milqa]:[])],
   cookies:{keys:process.env.OIDC_COOKIE_KEYS.split(','),long:{secure:issuer.startsWith('https:'),httpOnly:true,sameSite:'lax'},short:{secure:issuer.startsWith('https:'),httpOnly:true,sameSite:'lax'}},
   jwks:JSON.parse(process.env.OIDC_JWKS),
-  features:{devInteractions:{enabled:false},revocation:{enabled:true}},
+  features:{devInteractions:{enabled:false},revocation:{enabled:true},...(milqa?{claimsParameter:{enabled:true}}:{})},
   pkce:{required:()=>true},
-  scopes:['openid','profile','email','offline_access'],
-  issueRefreshToken:(_ctx,_client,code)=>code.scope?.split(' ').includes('offline_access')===true,
+  scopes:['openid','profile','email','offline_access',...(milqa?['milqa']:[])],
+  issueRefreshToken:(_ctx,client,code)=>client.clientId!==milqa?.client_id&&code.scope?.split(' ').includes('offline_access')===true,
   rotateRefreshToken:true,
-  claims:{openid:['sub','auth_time'],profile:['name','organizations','platform_role'],email:['email','email_verified']},
+  claims:{openid:['sub','auth_time'],profile:['name','organizations','platform_role'],email:['email','email_verified'],...(milqa?{milqa:['milqa','role']}:{} )},
   ttl:{AccessToken:600,IdToken:600,RefreshToken:43200,AuthorizationCode:60,Interaction:600,Session:43200,Grant:43200},
   routes:{authorization:'/oidc/auth',token:'/oidc/token',userinfo:'/oidc/me',jwks:'/oidc/jwks',end_session:'/oidc/session/end',revocation:'/oidc/token/revocation'},
   interactions:{url:(_ctx,interaction)=>`/interaction/${interaction.uid}`},
-  async findAccount(_ctx,sub) {
+  async findAccount(_ctx,sub,token) {
+   if(milqa&&_ctx.oidc.client?.clientId===milqa.client_id){
+    if(!await milqaAccess(sub))return undefined;
+    return {accountId:sub,async claims(){
+     const current=await milqaClaims(sub,token?.grantId||_ctx.oidc.grant?.jti);
+     if(!current)throw new errors.InvalidGrant('milqa access or verified ceremony is no longer valid');
+     return current;
+    }};
+   }
+   // Preserve the existing Signal account/claim path verbatim.
+
    const access=await signalAccess(sub);if(!access)return undefined;
    return {accountId:access.user.id,async claims(){
     const current=await signalAccess(sub);
