@@ -41,7 +41,7 @@ test('milqa company access, proof and registration are separate from Signal and 
   assert.deepEqual((await milqaAccess(user,pool))?.organizations.map(o=>[o.id,o.role]),[[companies[0],'owner'],[companies[1],'viewer']].sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
   await db.query("UPDATE organizations SET auth_policy='mobile' WHERE id=$1",[companies[1]]);
   assert.deepEqual((await milqaAccess(user,pool,false))?.organizations.map(o=>o.id),[companies[0]]);
-  await db.query("INSERT INTO oidc_store(model,id,payload,expires_at) VALUES('Interaction','cookie', $1,now()+interval '5 minutes')",[JSON.stringify({uid:'bound-interaction',params:{client_id:'milqa',redirect_uri:env.MILQA_REDIRECT_URI}})]);
+  await db.query("INSERT INTO oidc_store(model,id,payload,expires_at) VALUES('Interaction','bound-interaction', $1,now()+interval '5 minutes')",[JSON.stringify({params:{client_id:'milqa',redirect_uri:env.MILQA_REDIRECT_URI}})]);
   assert.equal((await milqaInteraction('bound-interaction',pool,env))?.product,'milqa');
   assert.equal(await milqaInteraction('other',pool,env),null);
   assert.equal(await milqaInteraction('bound-interaction',pool,{...env,MILQA_OIDC_ENABLED:'0'}),null);

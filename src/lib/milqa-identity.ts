@@ -19,7 +19,7 @@ export function optionalMilqaClient(env:NodeJS.ProcessEnv=process.env){
 // Lookup the provider-owned interaction. Never trust a browser-supplied product/client/callback.
 export async function milqaInteraction(uid:string|null|undefined,db:DB=defaultDB,env:NodeJS.ProcessEnv=process.env){
  const client=optionalMilqaClient(env);if(!uid||!client)return null;
- const row=(await db.query("SELECT payload FROM oidc_store WHERE model='Interaction' AND payload->>'uid'=$1 AND expires_at>now()",[uid])).rows[0];
+ const row=(await db.query("SELECT payload FROM oidc_store WHERE model='Interaction' AND id=$1 AND expires_at>now()",[uid])).rows[0];
  const params=row?.payload?.params;
  if(params?.client_id!==client.client_id||!client.redirect_uris.includes(params.redirect_uri))return null;
  return {uid,clientId:client.client_id,product:'milqa' as const,redirect:params.redirect_uri as string};
