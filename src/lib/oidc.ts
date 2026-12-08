@@ -31,7 +31,7 @@ export function createProvider(issuer:string) {
   scopes:['openid','profile','email','offline_access',...(milqa?['milqa']:[])],
   issueRefreshToken:(_ctx,client,code)=>client.clientId!==milqa?.client_id&&code.scope?.split(' ').includes('offline_access')===true,
   rotateRefreshToken:true,
-  claims:{openid:['sub','auth_time'],profile:['name','organizations','platform_role'],email:['email','email_verified'],...(milqa?{milqa:['milqa']}:{} )},
+  claims:{openid:['sub','auth_time'],profile:['name','organizations','platform_role'],email:['email','email_verified'],...(milqa?{milqa:['milqa','role']}:{} )},
   ttl:{AccessToken:600,IdToken:600,RefreshToken:43200,AuthorizationCode:60,Interaction:600,Session:43200,Grant:43200},
   routes:{authorization:'/oidc/auth',token:'/oidc/token',userinfo:'/oidc/me',jwks:'/oidc/jwks',end_session:'/oidc/session/end',revocation:'/oidc/token/revocation'},
   interactions:{url:(_ctx,interaction)=>`/interaction/${interaction.uid}`},

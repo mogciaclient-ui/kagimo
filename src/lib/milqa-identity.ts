@@ -58,5 +58,5 @@ export async function milqaClaims(subject:string,grantId:string|undefined,db:DB=
  AND g.verified_at>now()-interval '10 minutes' AND g.verified_at<=now()`,[grantId,subject])).rows[0];
  if(!proof)return null;
  const access=await milqaAccess(subject,db,proof.via_qr||proof.kind==='mobile');if(!access)return null;
- return {sub:access.user.id,name:access.user.name,email:access.user.email,email_verified:true,milqa:{version:1,client_id:process.env.MILQA_CLIENT_ID||'milqa',organizations:access.organizations,assurance:{acr:MILQA_ACR,amr:MILQA_AMR,auth_time:Math.floor(new Date(proof.verified_at).getTime()/1000)}}};
+ return {sub:access.user.id,role:'authenticated',name:access.user.name,email:access.user.email,email_verified:true,milqa:{version:1,client_id:process.env.MILQA_CLIENT_ID||'milqa',organizations:access.organizations,assurance:{acr:MILQA_ACR,amr:MILQA_AMR,auth_time:Math.floor(new Date(proof.verified_at).getTime()/1000)}}};
 }

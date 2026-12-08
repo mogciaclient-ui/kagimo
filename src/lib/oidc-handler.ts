@@ -34,7 +34,7 @@ export async function handleIdentity(req:IncomingMessage,res:ServerResponse){
     let grant=!isMilqa&&details.grantId?await provider.Grant.find(details.grantId):undefined;
     if(!grant)grant=new provider.Grant({accountId:s.user_id,clientId:String(details.params.client_id)});
     grant.addOIDCScope(String(details.params.scope||'openid'));
-    if(isMilqa)grant.addOIDCClaims(['milqa']);
+    if(isMilqa)grant.addOIDCClaims(['milqa','role']);
     const grantId=await grant.save();
     if(isMilqa){
      await query('INSERT INTO milqa_oidc_grants(grant_id,session_id,verified_at) VALUES($1,$2,$3)',[grantId,s.id,s.verified_at]);

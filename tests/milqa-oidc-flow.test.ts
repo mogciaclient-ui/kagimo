@@ -46,7 +46,7 @@ test('real OIDC provider keeps Signal working and binds milqa claims to a fresh 
     for(const item of res.headers.getSetCookie()){const pair=item.split(';')[0];const i=pair.indexOf('=');jar.set(pair.slice(0,i),pair.slice(i+1));}
     return res;
    }
-   const params=new URLSearchParams({client_id:client,redirect_uri:callback,response_type:'code',scope:client==='signal'?'openid profile email offline_access':'openid profile email milqa',state:'test-state',nonce,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256',prompt:client==='signal'?'login consent':'login',max_age:'600',...(client==='milqa'?{claims:JSON.stringify({id_token:{milqa:{essential:true}},userinfo:{milqa:{essential:true}}})}:{})});
+   const params=new URLSearchParams({client_id:client,redirect_uri:callback,response_type:'code',scope:client==='signal'?'openid profile email offline_access':'openid profile email milqa',state:'test-state',nonce,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256',prompt:client==='signal'?'login consent':'login',max_age:'600',...(client==='milqa'?{claims:JSON.stringify({id_token:{milqa:{essential:true},role:{essential:true}},userinfo:{milqa:{essential:true},role:{essential:true}}})}:{})});
    let response=await request('/oidc/auth?'+params);assert.equal(response.status,303,await response.clone().text());
    const interactionPath=response.headers.get('location')!;const uid=interactionPath.split('/').pop()!;
    response=await request(interactionPath);assert.equal(response.status,303);assert.equal(response.headers.get('location'),'/login');
@@ -70,10 +70,11 @@ test('real OIDC provider keeps Signal working and binds milqa claims to a fresh 
    }
    throw Error('callback not reached');
   }
-  const signal=await flow('signal',false);assert.ok(signal?.tokens.refresh_token);assert.equal(signal?.claims.milqa,undefined);
+  const signal=await flow('signal',false);assert.ok(signal?.tokens.refresh_token);assert.equal(signal?.claims.milqa,undefined);assert.equal(signal?.claims.role,undefined);
   const signalInfo=await (await signal!.info()).json();assert.deepEqual(signalInfo.organizations,[{id:org,name:'OIDC company',role:'owner'}]);
   await flow('milqa',false);
   const milqa=await flow('milqa',true);assert.ok(milqa);assert.equal(milqa.tokens.refresh_token,undefined);
+  assert.equal(milqa.claims.role,'authenticated');
   const signed=milqa.claims.milqa as any;assert.equal(signed.assurance.acr,'urn:kagimo:acr:webauthn-uv');assert.deepEqual(signed.organizations,[{id:org,name:'OIDC company',role:'viewer'}]);
   const current=await (await milqa.info()).json();assert.deepEqual(current.milqa,signed);assert.equal(current.organizations,undefined);assert.equal(current.platform_role,undefined);
   await query("UPDATE product_roles SET role='approver' WHERE membership_id=$1 AND product='milqa'",[member]);assert.equal((await (await milqa.info()).json()).milqa.organizations[0].role,'approver');
