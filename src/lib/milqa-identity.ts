@@ -52,10 +52,12 @@ export async function milqaSession(token:string,uid:string,db:DB=defaultDB){
 }
 export async function milqaClaims(subject:string,grantId:string|undefined,db:DB=defaultDB){
  if(!grantId)return null;
- const proof=(await db.query(`SELECT g.verified_at,p.via_qr,s.kind FROM milqa_oidc_grants g JOIN sessions s ON s.id=g.session_id JOIN milqa_session_proofs p ON p.session_id=s.id
+ const proof=(await db.query(`UPDATE milqa_oidc_grants g SET last_seen_at=now() FROM sessions s JOIN milqa_session_proofs p ON p.session_id=s.id
  JOIN credentials c ON c.id=s.credential_id AND c.user_id=s.user_id JOIN users u ON u.id=s.user_id
- WHERE g.grant_id=$1 AND s.user_id=$2 AND s.revoked_at IS NULL AND s.expires_at>now() AND c.revoked_at IS NULL AND u.status='active'
- AND g.verified_at>now()-interval '10 minutes' AND g.verified_at<=now()`,[grantId,subject])).rows[0];
+ WHERE g.session_id=s.id AND g.grant_id=$1 AND s.user_id=$2 AND s.revoked_at IS NULL AND s.expires_at>now() AND c.revoked_at IS NULL AND u.status='active'
+ AND g.verified_at>now()-interval '1 hour' AND g.verified_at<=now()
+ AND g.last_seen_at>now()-interval '30 minutes' AND g.last_seen_at<=now()
+ RETURNING g.verified_at,p.via_qr,s.kind`,[grantId,subject])).rows[0];
  if(!proof)return null;
  const access=await milqaAccess(subject,db,proof.via_qr||proof.kind==='mobile');if(!access)return null;
  return {sub:access.user.id,role:'authenticated',name:access.user.name,email:access.user.email,email_verified:true,milqa:{version:1,client_id:process.env.MILQA_CLIENT_ID||'milqa',organizations:access.organizations,assurance:{acr:MILQA_ACR,amr:MILQA_AMR,auth_time:Math.floor(new Date(proof.verified_at).getTime()/1000)}}};
