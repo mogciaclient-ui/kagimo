@@ -19,7 +19,7 @@ test('real OIDC provider keeps Signal working and binds milqa claims to a fresh 
  const {registerMilqaProduct}=await import('../src/lib/milqa-registration');
  server.on('request',(req,res)=>{void handleIdentity(req,res).then(handled=>{if(!handled){res.writeHead(404);res.end();}}).catch(()=>{res.writeHead(500);res.end('test identity handler failed');});});
  try{
-  for(const name of ['001-init','002-contracts','003-contracts-step2','004-staff-auth-time','005-operations','006-staff-onboarding','007-social-account-limits','008-milqa-identity'])await query(await readFile(`db/${name}.sql`,'utf8'));
+  for(const name of ['001-init','002-contracts','003-contracts-step2','004-staff-auth-time','005-operations','006-staff-onboarding','007-social-account-limits','008-milqa-identity','009-milqa-session-window'])await query(await readFile(`db/${name}.sql`,'utf8'));
   await registerMilqaProduct({query},process.env);
   const {createProvider}=await import('../src/lib/oidc');
   const redirect=process.env.MILQA_REDIRECT_URI;
@@ -75,6 +75,8 @@ test('real OIDC provider keeps Signal working and binds milqa claims to a fresh 
   await flow('milqa',false);
   const milqa=await flow('milqa',true);assert.ok(milqa);assert.equal(milqa.tokens.refresh_token,undefined);
   assert.equal(milqa.claims.role,'authenticated');
+  assert.equal(milqa.tokens.expires_in,3600);assert.equal(milqa.claims.exp!-milqa.claims.iat!,3600);
+  assert.equal(signal!.tokens.expires_in,600);assert.equal(signal!.claims.exp!-signal!.claims.iat!,600);
   const signed=milqa.claims.milqa as any;assert.equal(signed.assurance.acr,'urn:kagimo:acr:webauthn-uv');assert.deepEqual(signed.organizations,[{id:org,name:'OIDC company',role:'viewer'}]);
   const current=await (await milqa.info()).json();assert.deepEqual(current.milqa,signed);assert.equal(current.organizations,undefined);assert.equal(current.platform_role,undefined);
   await query("UPDATE product_roles SET role='approver' WHERE membership_id=$1 AND product='milqa'",[member]);assert.equal((await (await milqa.info()).json()).milqa.organizations[0].role,'approver');

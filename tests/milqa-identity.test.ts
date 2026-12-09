@@ -21,8 +21,8 @@ test('milqa company access, proof and registration are separate from Signal and 
  try{
   for(const f of ['001-init','002-contracts','003-contracts-step2','004-staff-auth-time','005-operations','006-staff-onboarding','007-social-account-limits'])await db.exec(await readFile(`db/${f}.sql`,'utf8'));
   const signalBefore=(await db.query("SELECT * FROM products WHERE id='signal'")).rows;
-  await db.exec(await readFile('db/008-milqa-identity.sql','utf8'));
-  await db.exec(await readFile('db/008-milqa-identity.sql','utf8'));
+  await db.exec(await readFile('db/008-milqa-identity.sql','utf8'));await db.exec(await readFile('db/009-milqa-session-window.sql','utf8'));
+  await db.exec(await readFile('db/008-milqa-identity.sql','utf8'));await db.exec(await readFile('db/009-milqa-session-window.sql','utf8'));
   await registerMilqaProduct(pool,env);await registerMilqaProduct(pool,env);
   assert.deepEqual((await db.query("SELECT * FROM products WHERE id='signal'")).rows,signalBefore);
   await assert.rejects(registerMilqaProduct(pool,{...env,MILQA_REDIRECT_URI:'https://another.example/api/auth/callback'}));
@@ -54,6 +54,12 @@ test('milqa company access, proof and registration are separate from Signal and 
   await db.query("INSERT INTO milqa_oidc_grants(grant_id,session_id,verified_at) SELECT 'test-grant',session_id,verified_at FROM milqa_session_proofs WHERE session_id=$1",[session]);
   const claims=await milqaClaims(user,'test-grant',pool);assert.equal(claims?.milqa.assurance.acr,MILQA_ACR);assert.equal(claims?.milqa.organizations.length,1);assert.equal('platform_role' in claims!,false);
   assert.equal(await milqaClaims(operator,'test-grant',pool),null);
+  await db.query("UPDATE milqa_oidc_grants SET verified_at=now()-interval '20 minutes',last_seen_at=now()-interval '5 minutes'");
+  assert.ok(await milqaClaims(user,'test-grant',pool),'active MFA session survives original ten-minute cutoff');
+  await db.query("UPDATE milqa_oidc_grants SET last_seen_at=now()-interval '31 minutes'");
+  assert.equal(await milqaClaims(user,'test-grant',pool),null,'idle grant rejected');
+  assert.equal(await milqaClaims(user,'test-grant',pool),null,'repeated requests cannot resurrect idle grant');
+  await db.query("UPDATE milqa_oidc_grants SET verified_at=now()-interval '1 minute',last_seen_at=now()");
   await db.query("UPDATE milqa_session_proofs SET via_qr=true WHERE session_id=$1",[session]);assert.equal((await milqaClaims(user,'test-grant',pool))?.milqa.organizations.length,2);
   await db.query("UPDATE subscriptions SET status='suspended' WHERE organization_id=$1 AND product_id='milqa'",[companies[1]]);assert.equal((await milqaClaims(user,'test-grant',pool))?.milqa.organizations.length,1);
   await db.query("UPDATE product_roles SET role='viewer' WHERE membership_id IN (SELECT id FROM memberships WHERE organization_id=$1)",[companies[0]]);assert.equal((await milqaClaims(user,'test-grant',pool))?.milqa.organizations[0].role,'viewer');
@@ -61,7 +67,7 @@ test('milqa company access, proof and registration are separate from Signal and 
    await db.query(`UPDATE ${table} SET ${column}=$1 WHERE ${where}=$2`,[value,id]);assert.equal(await milqaClaims(user,'test-grant',pool),null,table);
    await db.query(`UPDATE ${table} SET ${column}=$1 WHERE ${where}=$2`,[column==='status'?'active':null,id]);
   }
-  await db.query("UPDATE milqa_oidc_grants SET verified_at=now()-interval '11 minutes'");assert.equal(await milqaClaims(user,'test-grant',pool),null);
+  await db.query("UPDATE milqa_oidc_grants SET verified_at=now()-interval '61 minutes'");assert.equal(await milqaClaims(user,'test-grant',pool),null);
   assert.deepEqual((await db.query("SELECT * FROM products WHERE id='signal'")).rows,signalBefore);
  }finally{await pool.end();await db.close();}
 });
