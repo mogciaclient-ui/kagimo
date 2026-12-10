@@ -5,7 +5,7 @@ import {Brand,Mark} from './brand';
 import {AuthFrame} from './auth-frame';
 import {api,errorMessage} from '@/lib/client';
 type RequestData={id:string;number:number;qr:string;expiresAt:string;product:string;returnDomain?:string};
-export function Login({intent='service',forceReauth=false}:{intent?:'account'|'service'|'staff';forceReauth?:boolean}){
+export function Login({intent='service',forceReauth=false,expectedProduct}:{intent?:'account'|'service'|'staff';forceReauth?:boolean;expectedProduct?:'milqa'}){
  const [tab,setTab]=useState<'qr'|'pc'>(intent!=='service'?'pc':'qr');const [request,setRequest]=useState<RequestData|null>(null);
  const [status,setStatus]=useState('pending');const [seconds,setSeconds]=useState(60);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
  const [checkingSession,setCheckingSession]=useState(intent==='staff'&&!forceReauth);
@@ -21,9 +21,9 @@ export function Login({intent='service',forceReauth=false}:{intent?:'account'|'s
  const creating=useRef(false);const mounted=useRef(true);
  const create=useCallback(async()=>{
   if(creating.current)return;creating.current=true;setError('');setStatus('pending');setRequest(null);
-  try{const data=await api<RequestData>('login/create',{});if(mounted.current){setRequest(data);setSeconds(60);}}
+  try{const data=await api<RequestData>('login/create',expectedProduct?{product:expectedProduct}:{});if(mounted.current){setRequest(data);setSeconds(60);}}
   catch(e){if(mounted.current)setError(errorMessage(e));}finally{creating.current=false;}
- },[]);
+ },[expectedProduct]);
  useEffect(()=>{mounted.current=true;if(intent==='service')void create();return()=>{mounted.current=false;};},[create,intent]);
  useEffect(()=>{
   if(!request)return;let cancelled=false;let timer:ReturnType<typeof setTimeout>;
@@ -44,7 +44,7 @@ export function Login({intent='service',forceReauth=false}:{intent?:'account'|'s
   return()=>{cancelled=true;clearTimeout(timer);clearInterval(countdown);};
  },[request,create]);
  async function direct(){setBusy(true);setError('');try{
-  const {startAuthentication}=await import('@/lib/passkeys');const options=await api('login/options',{intent});
+  const {startAuthentication}=await import('@/lib/passkeys');const options=await api('login/options',{intent,...(expectedProduct?{product:expectedProduct}:{})});
   const response=await startAuthentication({optionsJSON:options});const result=await api<{redirect:string}>('login/verify',{response});window.location.assign(result.redirect);
  }catch(e){setError(errorMessage(e));}finally{setBusy(false);}}
  const product=request?.product||'確認中';

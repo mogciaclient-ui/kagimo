@@ -54,12 +54,12 @@ test('real OIDC provider keeps Signal working and binds milqa claims to a fresh 
    const params=new URLSearchParams({client_id:client,redirect_uri:callback,response_type:'code',scope:client==='signal'?'openid profile email offline_access':'openid profile email milqa',state:'test-state',nonce,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256',prompt:client==='signal'?'login consent':'login',max_age:'600',...(client==='milqa'?{claims:JSON.stringify({id_token:{milqa:{essential:true},role:{essential:true}},userinfo:{milqa:{essential:true},role:{essential:true}}})}:{})});
    let response=await request('/oidc/auth?'+params);assert.equal(response.status,303,await response.clone().text());
    const interactionPath=response.headers.get('location')!;const uid=interactionPath.split('/').pop()!;
-   response=await request(interactionPath);assert.equal(response.status,303);assert.equal(response.headers.get('location'),'/login');
+   response=await request(interactionPath);assert.equal(response.status,303);assert.equal(response.headers.get('location'),client==='milqa'?'/login?product=milqa':'/login');
    const token=randomBytes(32).toString('base64url');jar.set('kg_session',token);
    const session=(await query("INSERT INTO sessions(token_hash,user_id,credential_id,device_name,kind,expires_at) VALUES($1,$2,$3,'fixture','pc',now()+interval '1 hour') RETURNING id",[hash(token),user,credential])).rows[0].id;
    if(proof)await bindMilqaSession(token,uid,new Date(Date.now()-1000));
    response=await request(`/interaction/${uid}/finish`);
-   if(client==='milqa'&&!proof){assert.equal(response.headers.get('location'),'/login');return null;}
+   if(client==='milqa'&&!proof){assert.equal(response.headers.get('location'),client==='milqa'?'/login?product=milqa':'/login');return null;}
    for(let n=0;n<5;n++){
     const location=response.headers.get('location');assert.ok(location,`status=${response.status}; url=${response.url}; body=${await response.clone().text()}`);
     if(location.startsWith(callback)){
