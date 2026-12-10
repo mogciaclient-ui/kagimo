@@ -17,11 +17,12 @@
 .auth-details dt { flex-shrink: 0; color: #555550; font-size: 14px; line-height: 1.6; }
 .auth-details dd { margin: 0 0 0 auto; text-align: right; font-weight: 700; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; min-width: 0; }
 .auth-number-field { border: 0; padding: 0; margin: 25px 0 0; min-width: 0; }
-.auth-number-field legend { font-weight: 700; font-size: 15px; line-height: 1.6; padding: 0; margin-bottom: 12px; }
-.auth-number-choices { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
-.auth-number-choices button { height: 88px; border: 1px solid #1a1a1a; background: #fff; font-size: 37px; font-weight: 700; line-height: 1; padding: 12px 4px; }
-.auth-number-choices button[aria-pressed=true] { color: var(--blue); background: #f2f5ff; border: 2px solid var(--blue); padding: 11px 3px; }
-.auth-number-choices button:hover:not(:disabled) { border-color: var(--blue); }
+.auth-approval-warning { margin: 18px 0 0; padding: 14px 16px; border-left: 3px solid #a34018; background: #fff7ee; color: #723716; font-size: 13px; line-height: 1.8; }
+.auth-approval-form { display: flex; flex-direction: column; flex: 1; }
+.auth-number-field label { display: block; font-size: 15px; font-weight: 700; line-height: 1.7; }
+.auth-number-field .auth-number-input { display: block; width: 100%; min-height: 80px; margin-top: 12px; border: 1px solid #1a1a1a; border-radius: 0; background: #fff; color: #1a1a1a; text-align: center; font-size: 36px; font-weight: 700; letter-spacing: .2em; padding: 12px 16px; }
+.auth-number-field input:disabled { background: #f4f4f2; }
+.auth-number-field p { margin: 10px 0 0; color: #555550; font-size: 13px; line-height: 1.8; }
 .auth-bottom { margin-top: auto; padding-top: 30px; display: flex; flex-direction: column; gap: 10px; }
 .auth-primary, .auth-secondary, .auth-danger { display: flex; align-items: center; justify-content: center; gap: 11px; width: 100%; min-height: 54px; padding: 13px 15px; font-size: 16px; font-weight: 700; text-align: center; line-height: 1.6; }
 .auth-primary { color: #fff; background: var(--blue); border: 1px solid var(--blue); }
@@ -74,8 +75,8 @@
  .auth-main { padding-left: 16px; padding-right: 16px; }
  .auth-main > h1, .auth-error-message h1 { font-size: 20px; }
  .auth-details dd { font-size: 14px; }
- .auth-number-field legend { font-size: 14px; }
- .auth-number-choices button { height: 78px; }
+ .auth-number-field label { font-size: 14px; }
+
 }
 
 .auth-main>p{font-size:14px;line-height:1.8;color:#44443f}
@@ -87,3 +88,5 @@
  .auth-main{min-height:0}
  .auth-main-centered{min-height:calc(100dvh - 150px)}
 }
+
+@media (max-width:767px){.auth-number-field .auth-number-input{font-size:36px!important}}

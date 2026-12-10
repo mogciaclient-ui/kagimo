@@ -51,10 +51,10 @@ test('real WebAuthn registration → QR approval → same-PC redemption → admi
  const phonePage=await phone.newPage();const phoneKey=await virtualKey(phone,phonePage);
  const credentials=await key.cdp.send('WebAuthn.getCredentials',{authenticatorId:key.authenticatorId});
  for(const credential of credentials.credentials)await phoneKey.cdp.send('WebAuthn.addCredential',{authenticatorId:phoneKey.authenticatorId,credential});
- await phonePage.goto(qrURL!);await expect(phonePage.getByRole('heading',{name:'このログインはあなたですか？'})).toBeVisible();
- await phonePage.getByRole('button',{name:number!,exact:true}).click();
+ await phonePage.goto(qrURL!);await expect(phonePage.getByRole('heading',{name:'目の前のPCを確認してください'})).toBeVisible();
+ await phonePage.getByLabel('PCに表示されている2桁の番号を入力',{exact:true}).fill(number!);
  await phonePage.screenshot({path:'test-results/approval-mobile.png',fullPage:true});
- await phonePage.getByRole('button',{name:'本人確認して承認する'}).click();
+ await phonePage.getByRole('button',{name:'本人確認してログイン'}).click();
  await expect(phonePage.getByRole('heading',{name:'ログインを承認しました'})).toBeVisible();
  await expect(page).toHaveURL(/\/account$/);await expect(page.getByText('ログイン成功',{exact:true})).toBeVisible();
  await phonePage.goto('/help');await phonePage.goto(qrURL!);await expect(phonePage.getByRole('heading',{name:'このQRはもう使われています'})).toBeVisible();
@@ -81,9 +81,8 @@ test('real WebAuthn registration → QR approval → same-PC redemption → admi
  const mismatchPixels=PNG.sync.read(Buffer.from((await mismatchQR.getAttribute('src'))!.split(',')[1],'base64'));
  const mismatchURL=jsQR(new Uint8ClampedArray(mismatchPixels.data),mismatchPixels.width,mismatchPixels.height)!.data;
  const correct=await page.locator('.reference-number strong').textContent();await phonePage.goto(mismatchURL);
- await expect(phonePage.locator('.auth-number-choices button')).toHaveCount(3);
- const alternatives=phonePage.locator('.auth-number-choices button');for(let i=0;i<3;i++){if(await alternatives.nth(i).textContent()!==correct){await alternatives.nth(i).click();break;}}
- await phonePage.getByRole('button',{name:'本人確認して承認する'}).click();await expect(phonePage.locator('.auth-error-message [role=alert]')).toContainText('番号が一致しない');
+ await phonePage.getByLabel('PCに表示されている2桁の番号を入力',{exact:true}).fill(correct==='99'?'98':'99');
+ await phonePage.getByRole('button',{name:'本人確認してログイン'}).click();await expect(phonePage.locator('.auth-error-message [role=alert]')).toContainText('番号が一致しない');
  await expect(page.getByRole('heading',{name:'ログインできませんでした'})).toBeVisible();
  // OIDC authorization code and PKCE, capturing the registered callback request as the Signal client.
  const verifier=randomBytes(32).toString('base64url'),challenge=createHash('sha256').update(verifier).digest('base64url');

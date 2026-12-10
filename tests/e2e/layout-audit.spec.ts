@@ -22,7 +22,7 @@ for(const width of [320,390,768,1440]){
   ]){await page.goto(path);await capture(label);}
   const created=await page.request.post('/api/login/create',{headers:{Origin:base},data:{}});expect(created.ok()).toBeTruthy();const r=await created.json();
   const png=PNG.sync.read(Buffer.from(r.qr.split(',')[1],'base64'));const qr=jsQR(new Uint8ClampedArray(png.data),png.width,png.height);expect(qr).toBeTruthy();
-  await page.goto(qr!.data);await expect(page.locator('.auth-number-choices')).toBeVisible();await capture('approval');
+  await page.goto(qr!.data);await expect(page.getByLabel('PCに表示されている2桁の番号を入力',{exact:true})).toBeVisible();await capture('approval');
   await page.goto('/staff');await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();await capture('staff-companies');
   await page.getByRole('button',{name:'会社を追加 ＋'}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.screenshot({path:testInfo.outputPath(`staff-modal-${width}.png`),fullPage:true});await page.getByRole('button',{name:'キャンセル',exact:true}).click();
   for(const label of ['操作の記録','プランの設定','MOGCIAの社員','自分の端末と履歴']){

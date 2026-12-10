@@ -25,7 +25,7 @@ test('platform owner QR login carries both client companies before any client is
  try{
   const phonePage=await phone.newPage(),phoneCdp=await phone.newCDPSession(phonePage);await phoneCdp.send('WebAuthn.enable');const phoneKey=await phoneCdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
   for(const credential of (await cdp.send('WebAuthn.getCredentials',{authenticatorId})).credentials)await phoneCdp.send('WebAuthn.addCredential',{authenticatorId:phoneKey.authenticatorId,credential});
-  await phonePage.goto(url);await phonePage.getByRole('button',{name:number!,exact:true}).click();await phonePage.getByRole('button',{name:'本人確認して承認する'}).click();await expect(phonePage.getByRole('heading',{name:'ログインを承認しました'})).toBeVisible();await expect.poll(()=>returned).toContain('code=');
+  await phonePage.goto(url);await phonePage.getByLabel('PCに表示されている2桁の番号を入力',{exact:true}).fill(number!);await phonePage.getByRole('button',{name:'本人確認してログイン'}).click();await expect(phonePage.getByRole('heading',{name:'ログインを承認しました'})).toBeVisible();await expect.poll(()=>returned).toContain('code=');
   let tokens:{access_token:string};
   if(process.env.SIGNAL_CHECKOUT_PATH){
    const fromSignal=createRequire(path.join(path.resolve(process.env.SIGNAL_CHECKOUT_PATH),'package.json')),oidc=fromSignal('openid-client'),{exchangeKagimo}=fromSignal('./lib/kagimo-oidc.ts'),{currentGrants}=fromSignal('./lib/kagimo-identity.ts');

@@ -22,7 +22,7 @@ test.describe('PDF mobile screen layouts and actual failure states',()=>{
   const result=await response;expect(result.status()).toBe(410);expect((await result.json()).code).toBe('QR_EXPIRED');
   await expect(page.getByRole('heading',{name:'QRの有効期限が切れました'})).toBeVisible();
   await expect(page.getByText('QRは60秒で切れます',{exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:'本人確認して承認する'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'本人確認してログイン'})).toHaveCount(0);
   await page.screenshot({path:'test-results/qr-expired-mobile.png',fullPage:true});
  });
 

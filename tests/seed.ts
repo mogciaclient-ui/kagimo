@@ -117,4 +117,15 @@ const personalReader=(await db.query<{id:string}>("INSERT INTO users(name,email)
 await db.query("INSERT INTO staff(user_id,role) VALUES($1,'viewer')",[personalReader]);
 const readerKey=(await db.query<{id:string}>("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,'personal-reader-key',$2,0,'確認用の端末') RETURNING id",[personalReader,new Uint8Array([1,2,3])])).rows[0].id;
 await db.query('INSERT INTO staff_sessions(user_id,credential_id,token_hash) VALUES($1,$2,$3)',[personalReader,readerKey,hash('e2e-personal-reader')]);
+// Isolated company authorization fixtures, including suspended cross-company membership.
+const isolationOrgs=(await db.query<{id:string}>("INSERT INTO organizations(name) VALUES('Isolation A'),('Isolation B') RETURNING id")).rows;
+for(const [index,name] of ['admin','shared','single','employee','outsider','suspended-shared'].entries()){
+ const user=(await db.query<{id:string}>('INSERT INTO users(name,email) VALUES($1,$2) RETURNING id',[`isolation-${name}`,`isolation-${name}@example.invalid`])).rows[0].id;
+ const key=(await db.query<{id:string}>("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,$2,$3,0,'isolation') RETURNING id",[user,`isolation-${name}`,new Uint8Array([1])])).rows[0].id;
+ await db.query('INSERT INTO memberships(organization_id,user_id,is_admin) VALUES($1,$2,$3)',[isolationOrgs[name==='outsider'?1:0].id,user,name==='admin']);
+ if(name==='shared'||name==='suspended-shared')await db.query('INSERT INTO memberships(organization_id,user_id,status) VALUES($1,$2,$3)',[isolationOrgs[1].id,user,name==='shared'?'active':'suspended']);
+ if(name==='employee')await db.query("INSERT INTO staff(user_id,role) VALUES($1,'viewer')",[user]);
+ await db.query("INSERT INTO sessions(user_id,credential_id,token_hash,kind,device_name,expires_at) VALUES($1,$2,$3,'mobile','isolation',now()+interval '1 day')",[user,key,hash(`e2e-isolation-${name}`)]);
+ await db.query("INSERT INTO audit_logs(action,user_id,organization_id,target) VALUES('isolation.visible',$1,$2,$3),('isolation.hidden',$1,$4,$5),('isolation.personal',$1,NULL,$6)",[user,isolationOrgs[0].id,`visible-${index}`,isolationOrgs[1].id,`hidden-${index}`,`personal-${index}`]);
+}
 await db.close();
