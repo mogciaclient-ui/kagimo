@@ -36,3 +36,28 @@ test('two login tabs stop superseded QR polling instead of invalidating each oth
   assert.equal(creates,3,'only an explicit retry creates another QR');
  }finally{await act(async()=>{view!.unmount();});}
 });
+
+test('milqa retry keeps the intended product after its interaction expires',async t=>{
+ Object.assign(globalThis,{React,self:globalThis,IS_REACT_ACT_ENVIRONMENT:true});
+ t.mock.timers.enable({apis:['setTimeout','setInterval','Date']});
+ const requested:unknown[]=[];
+ t.mock.method(globalThis,'fetch',async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const path=String(input);
+  if(path==='/api/login/create'){
+   requested.push(JSON.parse(String(init?.body)));
+   if(requested.length>1)return Response.json({error:'milqaからログインし直してください'},{status:403});
+   return Response.json({id:'milqa-request',number:42,qr:'data:image/png;base64,AA==',expiresAt:new Date(Date.now()+60000).toISOString(),product:'milqa.'});
+  }
+  if(path.startsWith('/api/login/status'))return Response.json({status:'expired'});
+  throw Error('Unexpected request '+path);
+ });
+ let view:ReactTestRenderer;
+ await act(async()=>{view=create(React.createElement(Login,{expectedProduct:'milqa'}));});
+ try{
+  await act(async()=>{t.mock.timers.tick(1500);});
+  const retry=view!.root.findAllByType('button').find(b=>b.props.children==='新しいQRを表示');assert.ok(retry);
+  await act(async()=>{retry.props.onClick();});
+  assert.deepEqual(requested,[{product:'milqa'},{product:'milqa'}]);
+  assert.ok(JSON.stringify(view!.toJSON()).includes('milqaからログインし直してください'));
+ }finally{await act(async()=>{view!.unmount();});}
+});

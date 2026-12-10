@@ -21,6 +21,7 @@ export async function handleIdentity(req:IncomingMessage,res:ServerResponse){
   if(url.pathname.startsWith('/interaction/')) {
    if(!provider){res.writeHead(503);res.end('OIDC is not configured');return true;}
    const details=await provider.interactionDetails(req,res);const uid=details.uid;
+   const loginLocation=details.params.client_id===optionalMilqaClient()?.client_id?'/login?product=milqa':'/login';
    const jar=Object.fromEntries((req.headers.cookie||'').split(';').map(c=>{const i=c.indexOf('=');return [c.slice(0,i).trim(),decodeURIComponent(c.slice(i+1))];}));
    if(url.pathname===`/interaction/${uid}/finish`) {
     if(req.method!=='GET'||readInteraction(jar.kg_interaction)!==uid){res.writeHead(403);res.end('Invalid interaction');return true;}
@@ -29,7 +30,7 @@ export async function handleIdentity(req:IncomingMessage,res:ServerResponse){
     const s=isMilqa?await milqaSession(jar.kg_session||'',uid):(await query(`SELECT s.* FROM sessions s JOIN users u ON u.id=s.user_id JOIN credentials c ON c.id=s.credential_id
      WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND s.auth_at>now()-interval '60 seconds'
      AND c.revoked_at IS NULL AND u.status='active'`,[hash(jar.kg_session||'')])).rows[0];
-    if(!s){res.writeHead(303,{Location:'/login'});res.end();return true;}
+    if(!s){res.writeHead(303,{Location:loginLocation});res.end();return true;}
     if(isMilqa?!await milqaAccess(s.user_id,undefined,s.via_qr||s.kind==='mobile'):!await signalAccess(s.user_id)){res.writeHead(403);res.end(isMilqa?'No milqa access':'No Signal access');return true;}
     let grant=!isMilqa&&details.grantId?await provider.Grant.find(details.grantId):undefined;
     if(!grant)grant=new provider.Grant({accountId:s.user_id,clientId:String(details.params.client_id)});
@@ -44,7 +45,7 @@ export async function handleIdentity(req:IncomingMessage,res:ServerResponse){
    }
    if(url.pathname!==`/interaction/${uid}`){res.writeHead(404);res.end();return true;}
    res.setHeader('Set-Cookie',`kg_interaction=${signInteraction(uid)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure?'; Secure':''}`);
-   res.writeHead(303,{Location:'/login'});res.end();return true;
+   res.writeHead(303,{Location:loginLocation});res.end();return true;
   }
  return false;
 }
