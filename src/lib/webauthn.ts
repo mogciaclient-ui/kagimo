@@ -87,7 +87,7 @@ export async function authenticationOptions(context: Record<string,unknown>) {
  const options=await generateAuthenticationOptions({rpID,userVerification:'required'});
  await saveChallenge(options.challenge,'authenticate',context);return options;
 }
-export async function finishAuthentication(response: AuthenticationResponseJSON) {
+export async function finishAuthentication(response: AuthenticationResponseJSON, expectedOrigin: string = origin) {
  const challenge=await consumeChallenge('authenticate');
  const {rows}=await query(`SELECT c.*,u.status FROM credentials c JOIN users u ON u.id=c.user_id WHERE c.credential_id=$1 AND c.revoked_at IS NULL AND u.status='active'`,[response.id]);
  const c=rows[0]; assert(c,'この鍵は登録されていないか、停止されています',403);
@@ -95,7 +95,7 @@ export async function finishAuthentication(response: AuthenticationResponseJSON)
  const result=await transaction(async db=>{
   const row=(await db.query('SELECT * FROM credentials WHERE id=$1 AND revoked_at IS NULL FOR UPDATE',[c.id])).rows[0];
   assert(row,'この鍵は停止されています',403);
-  const checked=await verifyAuthenticationResponse({response,expectedChallenge:challenge.challenge,expectedOrigin:origin,expectedRPID:rpID,requireUserVerification:true,
+  const checked=await verifyAuthenticationResponse({response,expectedChallenge:challenge.challenge,expectedOrigin,expectedRPID:rpID,requireUserVerification:true,
    credential:{id:row.credential_id,publicKey:new Uint8Array(row.public_key),counter:0,transports:row.transports}});
   assert(checked.verified,'本人確認に失敗しました',403);
   const next=checked.authenticationInfo.newCounter;

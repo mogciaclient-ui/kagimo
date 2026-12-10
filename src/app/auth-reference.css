@@ -77,3 +77,13 @@
  .auth-number-field legend { font-size: 14px; }
  .auth-number-choices button { height: 78px; }
 }
+
+.auth-main>p{font-size:14px;line-height:1.8;color:#44443f}
+.auth-main :is(h1,h2,h3){overflow-wrap:anywhere}
+.auth-service-name{overflow-wrap:anywhere}
+.auth-primary svg,.auth-secondary svg{flex-shrink:0}
+.auth-sheet>.auth-support{margin-top:auto}
+@media(min-width:768px){
+ .auth-main{min-height:0}
+ .auth-main-centered{min-height:calc(100dvh - 150px)}
+}

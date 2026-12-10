@@ -62,10 +62,9 @@ test('real WebAuthn registration → QR approval → same-PC redemption → admi
  await phonePage.getByRole('button',{name:'管理者に知らせる'}).click();await expect(phonePage.getByRole('button',{name:'管理者向けの履歴に記録しました'})).toBeDisabled();
  await page.goto('/admin/history');await expect(page.getByText('使用済みQRの報告',{exact:true})).toBeVisible();
  await page.goto('/admin/settings');await page.getByText('スマホのみ',{exact:true}).click();await page.getByRole('button',{name:'変更する',exact:true}).click();await expect(page.getByRole('radio').first()).toBeChecked();
- // Public top → own account remains usable under the mobile-only policy.
+ // Existing non-employee security settings remain usable under the mobile-only policy.
  await phone.clearCookies();await phone.addCookies([{name:'kg_interaction',value:'stale-value',domain:'localhost',path:'/'}]);
- await phonePage.goto('/');await phonePage.getByRole('link',{name:'スマホでマイページを開く'}).click();
- await phonePage.getByRole('link',{name:'パスキーでログイン'}).click();await expect(phonePage).toHaveURL(/intent=account/);
+ await phonePage.goto('/login?intent=account');await expect(phonePage).toHaveURL(/intent=account/);
  await phonePage.getByRole('button',{name:'パスキーでログイン'}).click();await expect(phonePage).toHaveURL(/\/account$/);await expect(phonePage.getByRole('heading',{name:'マイページ.'})).toBeVisible();
  await page.getByText('スマホ ＋ PC・セキュリティキー',{exact:true}).click();await page.getByRole('button',{name:'変更する',exact:true}).click();await expect(page.getByRole('radio').nth(1)).toBeChecked();
  // Pairing requires verification on both the new and existing devices.

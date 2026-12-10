@@ -104,4 +104,17 @@ for(const companyName of ['ZZ Operator client A','ZZ Operator client B']){
  await db.query("INSERT INTO organization_contract_integrations(organization_id,product_id) VALUES($1,'signal')",[clientCompany]);
  await db.query("INSERT INTO subscriptions(organization_id,product_id,starts_on) VALUES($1,'signal','2020-01-01')",[clientCompany]);
 }
+
+// Independent employee for personal settings and device-pairing coverage.
+const settingsUser=(await db.query<{id:string}>("INSERT INTO users(name,email) VALUES('端末管理テスト社員','settings@example.invalid') RETURNING id")).rows[0].id;
+await db.query("INSERT INTO staff(user_id,role) VALUES($1,'viewer')",[settingsUser]);
+await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[rows[0].id,settingsUser]);
+await db.query("INSERT INTO invitations(organization_id,email,name,roles,reset_user_id,token_hash) VALUES($1,'settings@example.invalid','端末管理テスト社員','{}',$2,$3)",[rows[0].id,settingsUser,hash('e2e-settings-registration')]);
+
+await db.query('INSERT INTO staff_sessions(user_id,credential_id,token_hash) VALUES($1,$2,$3)',[staffIds.viewer2.user,staffIds.viewer2.credential,hash('e2e-staff-logout')]);
+
+const personalReader=(await db.query<{id:string}>("INSERT INTO users(name,email) VALUES('端末表示テスト社員','settings-reader@example.invalid') RETURNING id")).rows[0].id;
+await db.query("INSERT INTO staff(user_id,role) VALUES($1,'viewer')",[personalReader]);
+const readerKey=(await db.query<{id:string}>("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,'personal-reader-key',$2,0,'確認用の端末') RETURNING id",[personalReader,new Uint8Array([1,2,3])])).rows[0].id;
+await db.query('INSERT INTO staff_sessions(user_id,credential_id,token_hash) VALUES($1,$2,$3)',[personalReader,readerKey,hash('e2e-personal-reader')]);
 await db.close();

@@ -16,8 +16,8 @@ test('registration on a phone does not imply a logged-in session on the invitati
   await expect(page.getByRole('link',{name:'このPCでログインする'})).toHaveAttribute('href','/login?intent=account');
   await expect(page.getByRole('link',{name:'マイページへ'})).toHaveCount(0);
   await page.goto('/account');
-  await expect(page.getByRole('heading',{name:'この端末でログインしてください'})).toBeVisible();
-  await expect(page.getByRole('link',{name:'パスキーでログイン'})).toBeVisible();
+  await expect(page).toHaveURL(/\/staff\?section=account$/);
+  await expect(page.getByRole('link',{name:'パスキーで本人確認'})).toBeVisible();
   await expect(page.getByRole('link',{name:'管理画面へ ↗'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'ログアウト ↗'})).toHaveCount(0);
  }finally{await phone.close();}

@@ -13,6 +13,9 @@ test('replacement phone registers through the recovery invitation with the same 
   await page.getByRole('button',{name:'この端末を登録',exact:true}).click();
   await expect(page.getByRole('heading',{name:'登録できました'})).toBeVisible();
   await page.getByRole('link',{name:'マイページへ'}).click();
+  await page.getByRole('link',{name:'パスキーで本人確認',exact:true}).click();
+  await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();
+  await page.getByRole('button',{name:'自分の端末と履歴',exact:true}).click();
   await expect(page.getByRole('heading',{name:'復旧テスト社員',exact:true})).toBeVisible();
   await expect(page.getByRole('heading',{name:'機種変更・スマホをなくしたとき'})).toBeVisible();
   const after=await (await request.get('/api/staff/onboarding',{headers})).json();

@@ -54,8 +54,8 @@ export function Login({intent='service',forceReauth=false}:{intent?:'account'|'s
    <header className="reference-brand"><Brand/></header>
    <div className="reference-intro">
     <div className="reference-product">{intent==='staff'?'MOGCIA社員専用':intent==='account'?'マイページ':'ログイン先：'} <strong>{intent!=='service'?'kagimo.':product}</strong></div>
-    <h1 id="login-title">{intent!=='service'?<>{intent==='staff'?'MOGCIAの管理画面を':'マイページを'}<br/>開く</>:<>スマホで読み取って<br/>ログイン</>}</h1>
-    <p>{intent==='staff'?'社員として登録されたkagimo. IDで本人確認します':intent!=='service'?'登録済みのパスキーで本人確認すると、ご自身の端末やログイン履歴を確認できます':'パスワードは使いません 右のQRをスマホで読み取り、顔認証か指紋で本人確認すると、このPCでログインできます'}</p>
+    <h1 id="login-title">{intent!=='service'?<>{intent==='staff'?'MOGCIAの管理画面を':'マイページを'}<br/>開く</>:<><span>スマホで読み取って</span><span>ログイン</span></>}</h1>
+    <p>{intent==='staff'?'社員として登録されたkagimo. IDで本人確認します':intent!=='service'?'登録済みのパスキーで本人確認すると、ご自身の端末やログイン履歴を確認できます':'パスワードは使いません 表示されたQRをスマホで読み取り、顔認証・指紋・PINなどで本人確認すると、このPCでログインできます'}</p>
    </div>
    <img className="reference-watermark" src="/logo.svg" alt="" aria-hidden="true"/>
    <p className="reference-return">{request?.returnDomain?`${request.returnDomain} に戻ります`:'このPCでログインを完了します'}</p>
@@ -76,7 +76,7 @@ export function Login({intent='service',forceReauth=false}:{intent?:'account'|'s
         {status==='scanned'?<p className="reference-scanned" role="status">スマホで本人確認してください</p>:null}
        </div>
       </div>}
-     <ol className="reference-steps"><li><span aria-hidden="true">1</span>スマホの標準カメラでQRを読み取る</li><li><span aria-hidden="true">2</span>PCと同じ番号を選ぶ</li><li><span aria-hidden="true">3</span>顔認証か指紋で承認する</li></ol>
+     <ol className="reference-steps"><li><span aria-hidden="true">1</span>スマホの標準カメラでQRを読み取る</li><li><span aria-hidden="true">2</span>PCと同じ番号を選ぶ</li><li><span aria-hidden="true">3</span>顔認証・指紋・PINなどで承認する</li></ol>
     </section>:<section className="reference-pc" id="pc-login" aria-labelledby="pc-title"><h2 id="pc-title">{intent!=='service'?'登録した端末で本人確認':'このPCで本人確認'}</h2><div className="reference-pc-inner"><div className="large-mark"><Mark/></div><h3>{intent==='staff'?'社員として登録されたkagimo. IDで本人確認します':intent!=='service'?'登録済みのパスキー':'PCのパスキー・セキュリティキー'}</h3><p>{intent!=='service'?<>顔認証・指紋など、この端末に登録した<br/>パスキーで本人確認します</>:<>Touch ID・Windows Hello、または登録済みの<br/>セキュリティキーで本人確認します</>}</p><button className="primary" onClick={direct} disabled={busy}>{busy?'本人確認しています…':'パスキーでログイン'}<Mark type="arrow"/></button><p className="tiny">{intent!=='service'?<>登録したときと同じパスキーをお使いください<br/>利用できない場合はヘルプをご確認ください</>:<>会社で許可されている場合に利用できます<br/>共有PCではセキュリティキーをお使いください</>}</p></div></section>}
     {error?<div className="error" role="alert">{error}{!request&&tab==='qr'?<button onClick={create}>再試行</button>:null}</div>:null}
     <footer className="reference-footer">{intent==='service'?<button className="reference-pc-link" onClick={()=>{setTab(tab==='qr'?'pc':'qr');setError('');}} aria-controls={tab==='qr'?'pc-login':'qr-login'}>{tab==='qr'?'このPCで認証する（PCのパスキー・セキュリティキー）':'QRコードでログインする'}</button>:null}<div className="reference-secured"><span>Secured by</span><Brand small/></div></footer><AuthSupport/>

@@ -8,7 +8,7 @@ test('staff identities, viewer permissions, session deadlines, and CSRF fail clo
  for(const token of ['e2e-staff-3','e2e-staff-idle','e2e-staff-absolute']){
   const context=await playwright.request.newContext({baseURL:base,extraHTTPHeaders:{cookie:`kg_staff=${token}`}});expect((await context.get('/api/staff/organizations')).status()).toBe(401);await context.dispose();
  }
- const viewer=await playwright.request.newContext({baseURL:base,extraHTTPHeaders:{cookie:'kg_staff=e2e-staff-2',Origin:base}});
+ const viewer=await playwright.request.newContext({baseURL:base,extraHTTPHeaders:{cookie:'kg_staff=e2e-staff-logout',Origin:base}});
  expect((await viewer.get('/api/staff/organizations')).status()).toBe(200);
  expect((await viewer.post('/api/staff/organizations',{data:{name:'forbidden'}})).status()).toBe(403);
  expect((await viewer.post('/api/staff/logout',{data:{}})).status()).toBe(200);await viewer.dispose();

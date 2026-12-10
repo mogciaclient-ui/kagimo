@@ -151,3 +151,11 @@
  .public-address-guide h2 { font-size: 20px; margin-bottom: 14px; }
  .public-address-examples li { grid-template-columns: 64px minmax(0,1fr); }
 }
+
+.public-site :is(h1,h2,h3,p,li){overflow-wrap:break-word}
+.public-header-inner nav a{padding-block:12px}
+.public-hero h1{text-wrap:balance}
+@media(max-width:767px){
+ .public-header-inner nav a{min-height:44px}
+ .public-actions>a{min-height:48px}
+}

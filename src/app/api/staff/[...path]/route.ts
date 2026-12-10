@@ -1,3 +1,4 @@
+import {staffAccount} from '@/lib/staff-account';
 import {createCustomerCompany} from '@/lib/company-onboarding';
 import {listSignalWorkspaces,connectSignalWorkspace} from '@/lib/signal-workspaces';
 import {customerAccounts,inviteCustomer,configureCustomerSignal,sendCustomerInvitation} from '@/lib/customer-onboarding';
@@ -39,6 +40,7 @@ async function handle(req:NextRequest){
   });
   (await cookies()).set('kg_staff',token,{httpOnly:true,secure:adminOrigin.startsWith('https:'),sameSite:'strict',path:'/',maxAge:14400});return json({ok:true});
  }
+ if(path[0]==='account')return json(await staffAccount(path.slice(1),req.method,body));
  const s=await staffSession(false,false,path[0]!=='me');const scope=staffScope(s);
  const record=async(action:string,org:string|null,target:string|null,before:unknown=null,after:unknown=null)=>{await query('INSERT INTO audit_logs(action,user_id,organization_id,target,before_value,after_value) VALUES($1,$2,$3,$4,$5,$6)',[action,s.user_id,org,target,JSON.stringify(before),JSON.stringify(after)]);};
  if(path[0]==='operations'){assert(s.role==='owner','この操作はownerだけが実行できます',403);assert(req.method==='GET','対応していません',405);return json(await operationsStatus());}

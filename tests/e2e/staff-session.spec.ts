@@ -27,5 +27,5 @@ test('staff passkey verification also establishes the permitted account session'
  await page.getByRole('button',{name:'パスキーでログイン'}).click();await expect(page).toHaveURL(/\/staff$/);
  expect((await page.request.get('/api/me')).status()).toBe(200);
  await cdp.send('WebAuthn.removeVirtualAuthenticator',{authenticatorId});
- await page.goto('/account');await expect(page.getByRole('heading',{name:'社員2',exact:true})).toBeVisible();
+ await page.goto('/account');await expect(page).toHaveURL(/\/staff\?section=account$/);await expect(page.getByRole('heading',{name:'社員2',exact:true})).toBeVisible();
 });

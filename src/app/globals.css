@@ -4,3 +4,75 @@
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 
 .passkey-help{padding:18px 0;border-top:1px solid var(--line);margin-top:18px}.passkey-help strong{font-size:12px;font-weight:500}.passkey-help p{font-size:10px;color:var(--muted);margin:10px 0}.passkey-help a{font-size:11px;color:var(--blue)}
+
+/* Shared controls and management pages use the same readable type scale. */
+textarea{font:inherit;color:inherit}
+textarea:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+.workspace-body,.workspace-main,.panel,.identity-card>div{min-width:0}
+.workspace :is(h1,h2,h3,p),.staff-console :is(h1,h2,h3,p){overflow-wrap:anywhere}
+.primary,.secondary{font-size:14px;min-height:44px;gap:12px}
+.text-button{font-size:13px;min-height:44px}
+.eyebrow{font-size:11px}
+.badge{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+th{font-size:12px;color:#62665c;font-weight:500}
+td,td strong{font-size:13px;color:#41473c}
+td small{font-size:12px;color:#62695b}
+.row-actions button{font-size:12px;min-height:44px}
+.panel-heading{flex-wrap:wrap}
+.panel-heading h2{font-size:18px}
+.panel-heading p,.page-heading p{font-size:14px;color:#62665c}
+.panel-heading .secondary{font-size:13px;min-height:44px}
+.device-card h3{font-size:16px}
+.device-card p,.device-card .text-button{font-size:13px;color:#62665c}
+.identity-card p{font-size:14px;overflow-wrap:anywhere}
+.big-avatar,.heading-mark{flex-shrink:0}
+.account-recovery{padding:24px}
+.account-recovery p{font-size:14px;color:#555b50;max-width:75ch}
+.modal-backdrop{overflow-y:auto;padding:24px}
+.modal{overscroll-behavior:contain}
+.modal>p,.modal form>label{font-size:14px}
+.modal-actions{flex-wrap:wrap}
+.modal-actions .primary,.modal-actions .secondary{font-size:13px;min-height:44px}
+.workspace-org>strong,.workspace nav a,.sidebar-bottom>a{font-size:13px}
+.workspace-header .user-menu,.user-menu>button{font-size:13px}
+.workspace-header .user-menu{flex-wrap:wrap}
+.workspace-footer{font-size:11px;gap:12px;flex-wrap:wrap}
+.reference-intro h1>span{display:block}
+@media(max-width:767px){
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}
+  .workspace-header{height:auto;min-height:72px;padding-block:12px;gap:12px}
+  .user-menu>button{font-size:12px;min-height:44px}
+  .page-heading{flex-wrap:wrap}
+  .page-heading p{max-width:none;font-size:14px}
+  .page-heading .primary{font-size:13px;margin-top:0;min-height:44px}
+  .panel-heading h2{font-size:17px}
+  .panel-heading p{font-size:13px}
+  .panel-heading .secondary{font-size:13px;min-height:44px;white-space:normal}
+  .table-toolbar{flex-wrap:wrap}
+  .table-toolbar .search-field{flex:1 1 180px}
+  .table-toolbar select{min-height:44px}
+  .search-field{height:44px}
+  .account-recovery{padding:20px}
+  .modal-backdrop{padding:16px}
+  .modal{padding:24px 20px}
+  .modal-actions>*{flex:1 1 120px}
+  .stats{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}
+  .stats>div>span:first-child{font-size:12px;white-space:normal}
+  .table-footer{font-size:12px}
+  .notice p,.policy-choice p{font-size:13px}
+}
+.table-wrap table{min-width:560px}
+.table-wrap .badge{white-space:nowrap;overflow-wrap:normal}
+@media(max-width:700px){.page-heading .heading-mark{display:none}}
+.sidebar-close{display:none}
+@media(max-width:700px){.sidebar-close{display:block;position:absolute;top:12px;right:12px;width:44px;height:44px;font-size:28px}.workspace>aside .brand{margin-top:28px}}
+.account-more{margin:12px 24px}
+@media(max-width:600px){
+ .account-settings .table-wrap table{min-width:0;white-space:normal}
+ .account-settings .table-wrap thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .account-settings .table-wrap tr{display:grid;gap:12px;padding:18px 16px;border-top:1px solid var(--line)}
+ .account-settings .table-wrap td{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;padding:0;border:0;max-width:none;overflow:visible;overflow-wrap:anywhere}
+ .account-settings .table-wrap td:before{content:attr(data-label);color:#62665c;font-size:12px}
+ .account-settings .table-wrap td>.badge{justify-self:start;white-space:normal}
+ .account-settings .table-wrap td>.text-button{justify-self:start;padding:0;text-align:left;min-height:44px}
+}
