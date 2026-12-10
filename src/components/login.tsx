@@ -33,7 +33,9 @@ export function Login({intent='service',forceReauth=false}:{intent?:'account'|'s
     if(data.status==='approved'){
      const result=await api<{redirect:string}>('login/redeem',{id:request.id});if(!cancelled){setStatus('completed');window.location.assign(result.redirect);}return;
     }
-    if(data.status==='expired'){void create();return;}
+    // Another tab can supersede this request. Never create a new QR here:
+    // otherwise both tabs invalidate and recreate one another indefinitely.
+    if(data.status==='expired')return;
     if(['denied','completed'].includes(data.status))return;
    }catch(e){if(!cancelled)setError(errorMessage(e));}
    if(!cancelled)timer=setTimeout(poll,2000);
@@ -45,7 +47,7 @@ export function Login({intent='service',forceReauth=false}:{intent?:'account'|'s
   const {startAuthentication}=await import('@/lib/passkeys');const options=await api('login/options',{intent});
   const response=await startAuthentication({optionsJSON:options});const result=await api<{redirect:string}>('login/verify',{response});window.location.assign(result.redirect);
  }catch(e){setError(errorMessage(e));}finally{setBusy(false);}}
- const product=request?.product||'Signal.';
+ const product=request?.product||'確認中';
  if(checkingSession)return <AuthFrame centered><h1>管理画面へ移動しています</h1><p role="status">このブラウザの本人確認を確認しています</p></AuthFrame>;
  return <main className="reference-login">
   <section className="reference-sidebar" aria-labelledby="login-title">
@@ -63,13 +65,14 @@ export function Login({intent='service',forceReauth=false}:{intent?:'account'|'s
     {tab==='qr'?<section id="qr-login" aria-labelledby="qr-title">
      <h2 id="qr-title">ログイン用のQR</h2>
      {status==='denied'?<div className="reference-state" role="status"><span className="status-icon" aria-hidden="true">!</span><h3>ログインできませんでした</h3><p>スマホで拒否されたか、番号が一致しませんでした</p><button className="primary" onClick={create}>もう一度QRを表示</button></div>
+      :status==='expired'?<div className="reference-state" role="status"><span className="status-icon" aria-hidden="true">!</span><h3>このQRは利用できなくなりました</h3><p>有効期限が切れたか、別のタブで新しいQRが表示されました。ログインするタブを1つにして、QRを表示し直してください。</p><button className="primary" onClick={create}>新しいQRを表示</button></div>
       :status==='completed'?<div className="reference-state" role="status"><Mark type="check"/><h3>ログインしました</h3><p>ログイン先へ移動しています</p></div>
       :<div className="reference-qr-grid">
        <div className="reference-qr">{request?<img src={request.qr} width="330" height="330" alt="登録済みのスマホで読み取るログイン用QRコード"/>:<div className="reference-loading"><div className="loading-mark"/><span>{error?'QRを表示できませんでした':'QRを準備しています'}</span></div>}</div>
        <div className="reference-number">
         <h3>確認用の番号</h3><strong aria-label={request?`確認用の番号 ${request.number}`:'確認用の番号を準備しています'}>{request?.number??'—'}</strong>
         <p>スマホに出る3つの番号から、この番号を選んでください</p>
-        <div className="reference-expiry"><div className="reference-expiry-track" aria-hidden="true"><div style={{width:`${seconds/60*100}%`}}/></div><p>残り {Math.floor(seconds/60)}:{(seconds%60).toString().padStart(2,'0')}　切れたら新しいQRに変わります</p></div>
+        <div className="reference-expiry"><div className="reference-expiry-track" aria-hidden="true"><div style={{width:`${seconds/60*100}%`}}/></div><p>残り {Math.floor(seconds/60)}:{(seconds%60).toString().padStart(2,'0')}　期限が切れたらQRを表示し直してください</p></div>
         {status==='scanned'?<p className="reference-scanned" role="status">スマホで本人確認してください</p>:null}
        </div>
       </div>}
