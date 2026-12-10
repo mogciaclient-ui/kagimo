@@ -71,12 +71,12 @@ export function Login({intent='service',forceReauth=false}:{intent?:'account'|'s
        <div className="reference-qr">{request?<img src={request.qr} width="330" height="330" alt="登録済みのスマホで読み取るログイン用QRコード"/>:<div className="reference-loading"><div className="loading-mark"/><span>{error?'QRを表示できませんでした':'QRを準備しています'}</span></div>}</div>
        <div className="reference-number">
         <h3>確認用の番号</h3><strong aria-label={request?`確認用の番号 ${request.number}`:'確認用の番号を準備しています'}>{request?.number??'—'}</strong>
-        <p>スマホに出る3つの番号から、この番号を選んでください</p>
+        <p>この2桁の番号を、QRを読み取ったスマホに入力してください</p>
         <div className="reference-expiry"><div className="reference-expiry-track" aria-hidden="true"><div style={{width:`${seconds/60*100}%`}}/></div><p>残り {Math.floor(seconds/60)}:{(seconds%60).toString().padStart(2,'0')}　期限が切れたらQRを表示し直してください</p></div>
         {status==='scanned'?<p className="reference-scanned" role="status">スマホで本人確認してください</p>:null}
        </div>
       </div>}
-     <ol className="reference-steps"><li><span aria-hidden="true">1</span>スマホの標準カメラでQRを読み取る</li><li><span aria-hidden="true">2</span>PCと同じ番号を選ぶ</li><li><span aria-hidden="true">3</span>顔認証・指紋・PINなどで承認する</li></ol>
+     <ol className="reference-steps"><li><span aria-hidden="true">1</span>スマホの標準カメラでQRを読み取る</li><li><span aria-hidden="true">2</span>PCに出ている2桁の番号を入力する</li><li><span aria-hidden="true">3</span>顔認証・指紋・PINなどで承認する</li></ol>
     </section>:<section className="reference-pc" id="pc-login" aria-labelledby="pc-title"><h2 id="pc-title">{intent!=='service'?'登録した端末で本人確認':'このPCで本人確認'}</h2><div className="reference-pc-inner"><div className="large-mark"><Mark/></div><h3>{intent==='staff'?'社員として登録されたkagimo. IDで本人確認します':intent!=='service'?'登録済みのパスキー':'PCのパスキー・セキュリティキー'}</h3><p>{intent!=='service'?<>顔認証・指紋など、この端末に登録した<br/>パスキーで本人確認します</>:<>Touch ID・Windows Hello、または登録済みの<br/>セキュリティキーで本人確認します</>}</p><button className="primary" onClick={direct} disabled={busy}>{busy?'本人確認しています…':'パスキーでログイン'}<Mark type="arrow"/></button><p className="tiny">{intent!=='service'?<>登録したときと同じパスキーをお使いください<br/>利用できない場合はヘルプをご確認ください</>:<>会社で許可されている場合に利用できます<br/>共有PCではセキュリティキーをお使いください</>}</p></div></section>}
     {error?<div className="error" role="alert">{error}{!request&&tab==='qr'?<button onClick={create}>再試行</button>:null}</div>:null}
     <footer className="reference-footer">{intent==='service'?<button className="reference-pc-link" onClick={()=>{setTab(tab==='qr'?'pc':'qr');setError('');}} aria-controls={tab==='qr'?'pc-login':'qr-login'}>{tab==='qr'?'このPCで認証する（PCのパスキー・セキュリティキー）':'QRコードでログインする'}</button>:null}<div className="reference-secured"><span>Secured by</span><Brand small/></div></footer><AuthSupport/>

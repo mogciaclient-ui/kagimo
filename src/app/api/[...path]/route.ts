@@ -14,6 +14,7 @@ import {rpID} from '@/lib/core';
 import {staffRedirect} from '@/lib/staff-auth';
 import {contractAllowed} from '@/lib/contracts';
 import {revokeAuthentication} from '@/lib/credential-recovery';
+import {authorizeCompanyCredentialChange} from '@/lib/company-credentials';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 type Body = Record<string, any>; // Request fields are validated at the boundary for each operation.
@@ -83,7 +84,7 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
   const changed=await query(`UPDATE login_requests SET status='scanned' WHERE id=$1 AND status IN ('pending','scanned') AND expires_at>now() RETURNING id`,[r.id]);
   if(!changed.rowCount){const current=await loginRequest(r.id,String(body.token||''));requirePendingLogin(current);throw new HttpError(410,'QRの有効期限が切れました','QR_EXPIRED');}
   const redirect=r.product_id==='signal'?process.env.SIGNAL_REDIRECT_URI:r.product_redirect_uris?.[0];
-  return json({product:r.product_name,domain:redirect?new URL(redirect).host:null,device:deviceName(r.pc_user_agent),location:r.pc_location,candidates:r.candidates,createdAt:r.created_at,expiresAt:r.expires_at});
+  return json({product:r.product_name,domain:redirect?new URL(redirect).host:null,device:deviceName(r.pc_user_agent),location:r.pc_location,createdAt:r.created_at,expiresAt:r.expires_at});
  }
  if(path==='login/deny' && method==='POST') {
   const r=await loginRequest(id(body.id),String(body.token||''));
@@ -99,6 +100,7 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
   if(body.id) {
    const r=await loginRequest(id(body.id),String(body.token||''));
    requirePendingLogin(r);
+   assert(typeof body.number==='string'?/^[0-9]{2}$/.test(body.number):typeof body.number==='number'&&Number.isInteger(body.number)&&body.number>=10&&body.number<=99,'PCに表示された2桁の番号を入力してください');
    if(Number(body.number)!==r.number) {
     await query(`UPDATE login_requests SET status='denied' WHERE id=$1 AND status IN ('pending','scanned')`,[r.id]);
     await audit('login.number_mismatch',undefined,r.id,undefined,req);
@@ -312,7 +314,7 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
     FROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN credentials c ON c.user_id=u.id
     WHERE m.organization_id=$1 GROUP BY m.id,u.id ORDER BY u.name`,[org]),
    query('SELECT id,email,name,expires_at,used_at,revoked_at FROM invitations WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 30',[org]),
-   query(`SELECT l.*,u.name FROM audit_logs l LEFT JOIN users u ON u.id=l.user_id WHERE l.organization_id=$1 OR l.user_id IN(SELECT user_id FROM memberships WHERE organization_id=$1) ORDER BY l.created_at DESC LIMIT 100`,[org]),
+   query(`SELECT l.*,u.name FROM audit_logs l LEFT JOIN users u ON u.id=l.user_id WHERE l.organization_id=$1 ORDER BY l.created_at DESC LIMIT 100`,[org]),
    query('SELECT c.id,c.device_name,c.created_at,c.last_used_at,c.revoked_at,u.name,u.id AS user_id FROM credentials c JOIN users u ON u.id=c.user_id JOIN memberships m ON m.user_id=u.id WHERE m.organization_id=$1 ORDER BY c.created_at DESC',[org]),
   ]);
   return json({name:s.name,organization:s.membership.organization_name,policy:s.membership.auth_policy,members:members.rows,invitations:invitations.rows,logs:logs.rows,credentials:credentials.rows});
@@ -332,6 +334,7 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
   }
   const invitation=await transaction(async db=>{
    if(resetUserId) {
+    await authorizeCompanyCredentialChange(db,resetUserId,s.membership.organization_id);
     await revokeAuthentication(db,resetUserId);
    }
    await db.query('UPDATE invitations SET revoked_at=now(),delivery_failed=false WHERE email=$1 AND organization_id=$2 AND used_at IS NULL',[email,s.membership.organization_id]);
@@ -359,10 +362,13 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
  }
  if(path==='admin/credential' && method==='POST') {
   const s=await session(true,true);
-  const {rows}=await query(`UPDATE credentials c SET revoked_at=now() WHERE c.id=$1 AND EXISTS
-   (SELECT 1 FROM memberships m WHERE m.user_id=c.user_id AND m.organization_id=$2) RETURNING c.user_id`,[id(body.id),s.membership.organization_id]);
-  assert(rows[0],'対象の端末が見つかりません',404);
-  await query('UPDATE sessions SET revoked_at=now() WHERE credential_id=$1',[body.id]);
+  await transaction(async db=>{
+   const credential=(await db.query('SELECT user_id FROM credentials WHERE id=$1',[id(body.id)])).rows[0];
+   assert(credential,'対象の端末が見つかりません',404);
+   await authorizeCompanyCredentialChange(db,credential.user_id,s.membership.organization_id);
+   await db.query('UPDATE credentials SET revoked_at=now() WHERE id=$1',[body.id]);
+   await db.query('UPDATE sessions SET revoked_at=now() WHERE credential_id=$1',[body.id]);
+  });
   await audit('credential.revoked',s.user_id,String(body.id),s.membership.organization_id,req);return json({ok:true});
  }
  if(path==='admin/policy' && method==='POST') {
