@@ -16,6 +16,11 @@ test('milqa registration is explicit, exact and disabled by default',()=>{
  assert.equal(optionalMilqaClient({...env,MILQA_REDIRECT_URI:'invalid'}),null);
  assert.deepEqual(milqaClient(env)?.grant_types,['authorization_code']);
 });
+test('local milqa callback requires explicit opt-in and adds only one fixed loopback URL',()=>{
+ const production={NODE_ENV:'production',MILQA_OIDC_ENABLED:'1',MILQA_REDIRECT_URI:'https://www.milqa.me/api/auth/callback'} as NodeJS.ProcessEnv;
+ assert.deepEqual(milqaClient(production)?.redirect_uris,['https://www.milqa.me/api/auth/callback']);
+ assert.deepEqual(milqaClient({...production,MILQA_LOCAL_LOGIN_ENABLED:'1'})?.redirect_uris,['https://www.milqa.me/api/auth/callback','http://127.0.0.1:3030/api/auth/callback']);
+});
 test('milqa company access, proof and registration are separate from Signal and stop immediately on revocation',async()=>{
  const db=new PGlite('memory://',{extensions:{pgcrypto}}),pool=new Pool({...createPgConfig(db),max:1});
  try{
