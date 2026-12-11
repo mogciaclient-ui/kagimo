@@ -10,7 +10,10 @@ export function milqaClient(env:NodeJS.ProcessEnv=process.env){
  if(!/^milqa(?:-[a-z0-9-]{1,40})?$/.test(clientId)||clientId===(env.SIGNAL_CLIENT_ID||'signal'))throw Error('Invalid dedicated milqa client');
  const callback=new URL(env.MILQA_REDIRECT_URI||'');
  if(callback.username||callback.password||callback.search||callback.hash||callback.pathname!=='/api/auth/callback'||(callback.protocol!=='https:'&&!(env.NODE_ENV!=='production'&&callback.protocol==='http:'&&['localhost','127.0.0.1'].includes(callback.hostname))))throw Error('Invalid exact milqa callback');
- return {client_id:clientId,redirect_uris:[callback.href],response_types:['code'] as const,grant_types:['authorization_code'] as const,token_endpoint_auth_method:'none' as const,application_type:'web' as const,scope:'openid profile email milqa'};
+ const redirects=[callback.href];
+ // Explicit opt-in for the operator's local milqa UI. No arbitrary hosts or ports.
+ if(env.MILQA_LOCAL_LOGIN_ENABLED==='1')redirects.push('http://127.0.0.1:3030/api/auth/callback');
+ return {client_id:clientId,redirect_uris:[...new Set(redirects)],response_types:['code'] as const,grant_types:['authorization_code'] as const,token_endpoint_auth_method:'none' as const,application_type:'web' as const,scope:'openid profile email milqa'};
 }
 // A bad optional milqa setting must never take the existing Signal provider down.
 export function optionalMilqaClient(env:NodeJS.ProcessEnv=process.env){

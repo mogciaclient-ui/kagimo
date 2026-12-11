@@ -116,6 +116,7 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
    return json(await authenticationOptions({requestId:r.id,qrHash:hash(String(body.token)),number:Number(body.number)}));
   }
   const milqa=await milqaInteraction(readInteraction((await cookies()).get('kg_interaction')?.value));
+  assert(body.product!=='milqa'||milqa,'milqaのログイン要求が期限切れです milqaからログインし直してください',403);
   const upmo=await upmoInteraction(readInteraction((await cookies()).get('kg_interaction')?.value));
   return json(await authenticationOptions({direct:true,...(upmo&&body.intent!=='staff'&&body.intent!=='account'?{upmoInteraction:upmo.uid}:{}),...(milqa&&body.intent!=='staff'&&body.intent!=='account'?{milqaInteraction:milqa.uid}:{}),intent:body.intent==='staff'?'staff':body.intent==='account'?'account':'service'}));
  }

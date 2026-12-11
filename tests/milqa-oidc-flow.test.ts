@@ -37,8 +37,13 @@ test('real OIDC provider keeps Signal working and binds milqa claims to a fresh 
   await query("INSERT INTO product_roles(membership_id,product,role) VALUES($1,'signal','owner'),($1,'milqa','viewer')",[member]);
   await query("INSERT INTO subscriptions(organization_id,product_id,starts_on) VALUES($1,'milqa','2020-01-01')",[org]);
   const credential=(await query("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,'http-fixture-key',$2,0,'fixture') RETURNING id",[user,new Uint8Array([1])])).rows[0].id;
+  process.env.MILQA_LOCAL_LOGIN_ENABLED='1';
+  const localProvider=createProvider(issuer)!;
+  assert.equal((await localProvider.Client.find('milqa'))?.redirectUriAllowed('http://127.0.0.1:3030/api/auth/callback'),true);
+  assert.equal((await localProvider.Client.find('milqa'))?.redirectUriAllowed('http://127.0.0.1:3031/api/auth/callback'),false);
+  assert.equal((await localProvider.Client.find('milqa'))?.redirectUriAllowed('http://evil.example/api/auth/callback'),false);
   async function flow(client:string,proof:boolean){
-   const callback=client==='signal'?process.env.SIGNAL_REDIRECT_URI!:process.env.MILQA_REDIRECT_URI!;
+   const callback=client==='signal'?process.env.SIGNAL_REDIRECT_URI!:'http://127.0.0.1:3030/api/auth/callback';
    const verifier=randomBytes(32).toString('base64url'),nonce=randomBytes(32).toString('base64url');
    const jar=new Map<string,string>();
    async function request(path:string,init:RequestInit={}){
@@ -49,12 +54,12 @@ test('real OIDC provider keeps Signal working and binds milqa claims to a fresh 
    const params=new URLSearchParams({client_id:client,redirect_uri:callback,response_type:'code',scope:client==='signal'?'openid profile email offline_access':'openid profile email milqa',state:'test-state',nonce,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256',prompt:client==='signal'?'login consent':'login',max_age:'600',...(client==='milqa'?{claims:JSON.stringify({id_token:{milqa:{essential:true},role:{essential:true}},userinfo:{milqa:{essential:true},role:{essential:true}}})}:{})});
    let response=await request('/oidc/auth?'+params);assert.equal(response.status,303,await response.clone().text());
    const interactionPath=response.headers.get('location')!;const uid=interactionPath.split('/').pop()!;
-   response=await request(interactionPath);assert.equal(response.status,303);assert.equal(response.headers.get('location'),'/login');
+   response=await request(interactionPath);assert.equal(response.status,303);assert.equal(response.headers.get('location'),client==='milqa'?'/login?product=milqa':'/login');
    const token=randomBytes(32).toString('base64url');jar.set('kg_session',token);
    const session=(await query("INSERT INTO sessions(token_hash,user_id,credential_id,device_name,kind,expires_at) VALUES($1,$2,$3,'fixture','pc',now()+interval '1 hour') RETURNING id",[hash(token),user,credential])).rows[0].id;
    if(proof)await bindMilqaSession(token,uid,new Date(Date.now()-1000));
    response=await request(`/interaction/${uid}/finish`);
-   if(client==='milqa'&&!proof){assert.equal(response.headers.get('location'),'/login');return null;}
+   if(client==='milqa'&&!proof){assert.equal(response.headers.get('location'),client==='milqa'?'/login?product=milqa':'/login');return null;}
    for(let n=0;n<5;n++){
     const location=response.headers.get('location');assert.ok(location,`status=${response.status}; url=${response.url}; body=${await response.clone().text()}`);
     if(location.startsWith(callback)){

@@ -25,6 +25,7 @@ export async function handleIdentity(req:IncomingMessage,res:ServerResponse){
   if(url.pathname.startsWith('/interaction/')) {
    if(!provider){res.writeHead(503);res.end('OIDC is not configured');return true;}
    const details=await provider.interactionDetails(req,res);const uid=details.uid;
+   const loginLocation=details.params.client_id===optionalMilqaClient()?.client_id?'/login?product=milqa':'/login';
    const jar=Object.fromEntries((req.headers.cookie||'').split(';').map(c=>{const i=c.indexOf('=');return [c.slice(0,i).trim(),decodeURIComponent(c.slice(i+1))];}));
    if(url.pathname===`/interaction/${uid}/finish`) {
     if(req.method!=='GET'||readInteraction(jar.kg_interaction)!==uid){res.writeHead(403);res.end('Invalid interaction');return true;}
@@ -37,7 +38,7 @@ export async function handleIdentity(req:IncomingMessage,res:ServerResponse){
     const s=isUpmo?await upmoSession(jar.kg_session||'',uid):isMilqa?await milqaSession(jar.kg_session||'',uid):(await query(`SELECT s.* FROM sessions s JOIN users u ON u.id=s.user_id JOIN credentials c ON c.id=s.credential_id
      WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND s.auth_at>now()-interval '60 seconds'
      AND c.revoked_at IS NULL AND u.status='active'`,[hash(jar.kg_session||'')])).rows[0];
-    if(!s){res.writeHead(303,{Location:'/login'});res.end();return true;}
+    if(!s){res.writeHead(303,{Location:loginLocation});res.end();return true;}
     let externalRows=external?await externalAccess(s.user_id,external.client_id):[];
     if(external){const proof=(await query(`SELECT 1 FROM external_session_proofs WHERE session_id=$1 AND interaction_uid=$2 AND via_qr AND verified_at>now()-interval '60 seconds'`,[s.id,uid])).rowCount;externalRows=externalRows.filter(row=>row.auth_policy==='all'||s.kind==='mobile'||proof);const selected=url.searchParams.get('contract');if(selected)externalRows=externalRows.filter(row=>row.contract_id===selected);
      if(externalRows.length>1){const escape=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end('<!doctype html><html lang="ja"><meta name="viewport" content="width=device-width, initial-scale=1"><title>会社を選択</title><h1>利用する会社を選んでください</h1>'+externalRows.map(row=>`<p><a href="/interaction/${encodeURIComponent(uid)}/finish?contract=${encodeURIComponent(row.contract_id)}">${escape(row.org_name)}</a></p>`).join('')+'</html>');return true;}
@@ -61,7 +62,7 @@ export async function handleIdentity(req:IncomingMessage,res:ServerResponse){
    }
    if(url.pathname!==`/interaction/${uid}`){res.writeHead(404);res.end();return true;}
    res.setHeader('Set-Cookie',`kg_interaction=${signInteraction(uid)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure?'; Secure':''}`);
-   res.writeHead(303,{Location:'/login'});res.end();return true;
+   res.writeHead(303,{Location:loginLocation});res.end();return true;
   }
  return false;
 }
