@@ -34,7 +34,7 @@ export async function milqaAccess(subject:string,db:DB=defaultDB,allowMobileOnly
  const {rows}=await db.query(`SELECT o.id,o.name,p.role FROM memberships m JOIN organizations o ON o.id=m.organization_id
  JOIN product_roles p ON p.membership_id=m.id AND p.product='milqa'
  WHERE m.user_id=$1 AND m.status='active' AND o.status='active' AND (o.auth_policy='all' OR $2) AND EXISTS(
- SELECT 1 FROM subscriptions s WHERE s.organization_id=o.id AND s.product_id='milqa' AND s.status='active'
+ SELECT 1 FROM subscriptions s WHERE s.organization_id=o.id AND s.product_id='milqa' AND s.status IN ('active','trial')
  AND s.starts_on<=(now() AT TIME ZONE 'Asia/Tokyo')::date AND (s.ends_on IS NULL OR s.ends_on>=(now() AT TIME ZONE 'Asia/Tokyo')::date)) ORDER BY o.id`,[subject,allowMobileOnly]);
  if(!rows.length)return null;
  return {user,organizations:rows as {id:string;name:string;role:'owner'|'editor'|'approver'|'viewer'}[]};

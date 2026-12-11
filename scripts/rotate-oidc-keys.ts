@@ -1,0 +1,10 @@
+import {generateKeyPairSync,randomUUID} from 'node:crypto';
+import {writeFile} from 'node:fs/promises';
+const index=process.argv.indexOf('--out'),path=index>=0?process.argv[index+1]:undefined;
+if(!path)throw Error('Pass --out with a protected output file path');
+const current=JSON.parse(process.env.OIDC_JWKS||'{"keys":[]}');
+const {privateKey}=generateKeyPairSync('rsa',{modulusLength:3072});
+const previous=current.keys.map((key:Record<string,unknown>)=>Object.fromEntries(Object.entries(key).filter(([name])=>!['d','p','q','dp','dq','qi','oth'].includes(name))));
+const next={keys:[{...privateKey.export({format:'jwk'}),kid:randomUUID(),alg:'RS256',use:'sig'},...previous]};
+await writeFile(path,JSON.stringify(next,null,2)+'\n',{mode:0o600,flag:'wx'});
+console.log('JWKS candidate written. Publish through the secret manager and retain previous public keys through the token overlap window.');

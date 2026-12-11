@@ -44,3 +44,5 @@
  .staff-layout>aside nav{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:6px}
  .staff-layout>aside nav button{flex-shrink:0;white-space:nowrap}
 }
+.contract-meter{height:8px;background:#e7e9ed;margin:12px 0;overflow:hidden}.contract-meter>span{display:block;height:100%;transition:width .2s}.staff-actions[aria-label="プロダクト詳細"]{margin:24px 0}.staff-console code{overflow-wrap:anywhere}.staff-console nav button:last-child{margin-top:8px}
+.product-logo{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid #dbe0eb;background:#f5f7fc;color:#2457d6;border-radius:8px;font-size:20px;vertical-align:middle}.product-logo img{object-fit:contain}

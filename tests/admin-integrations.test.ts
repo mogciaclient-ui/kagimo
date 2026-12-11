@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
+import {createPgConfig} from '@electric-sql/pglite/node-postgres';
+import {Pool} from 'pg';
+import {createIntegration,syncProduct,contractMembers,rotateIntegrationSecret,listProducts} from '../src/lib/staff-products';
+import {externalAccess,externalClaims} from '../src/lib/external-access';
+import {verifyClientSecret,encryptAPIKey,decryptAPIKey,outboundURL} from '../src/lib/integration-security';
+import {dispatchLogoutJobs} from '../src/lib/backchannel-logout';
+import {generateKeyPairSync,randomBytes} from 'node:crypto';
+import {jwtVerify,importJWK} from 'jose';
+import {createCustomerCompany} from '../src/lib/company-onboarding';
+
+test('new integrations stay disabled until verified; contract members, secrets, sync and durable logout are scoped',async()=>{
+ const db=new PGlite({extensions:{pgcrypto}}),pool=new Pool({...createPgConfig(db),max:1});
+ (globalThis as any).kagimoPool=Promise.resolve(pool);
+ const saved={...process.env};
+ try{
+  for(const f of ['001-init','002-contracts','003-contracts-step2','004-staff-auth-time','005-operations','006-staff-onboarding','012-admin-integrations'])await db.exec(await readFile(`db/${f}.sql`,'utf8'));
+  await db.exec(await readFile('db/012-admin-integrations.sql','utf8'));
+  process.env.INTEGRATION_ALLOWED_HOSTS='example.com';process.env.INTEGRATION_ENCRYPTION_KEY=randomBytes(32).toString('base64');
+  const key=encryptAPIKey('private-api-key');assert.equal(decryptAPIKey(key),'private-api-key');assert.ok(!key.includes('private-api-key'));assert.throws(()=>outboundURL('https://127.0.0.1/private'));assert.throws(()=>outboundURL('http://example.com'));
+  const actorId=(await pool.query("INSERT INTO users(name,email) VALUES('Owner','new-owner@example.invalid') RETURNING id")).rows[0].id;
+  const actor={user_id:actorId,role:'owner',products:[],auth_at:new Date()};
+  const viewer={...actor,role:'viewer',products:['signal']};
+  await assert.rejects(()=>createIntegration(viewer,{slug:'bad',name:'No',connectionType:'oidc',redirectUri:'https://example.com/callback'}));
+  let sent=0;const company=await createCustomerCompany(actor,{name:'New customer',adminName:'Admin',adminEmail:'customer@example.invalid',inviteNow:true},async()=>{sent++;});assert.equal(sent,1);assert.equal((await pool.query('SELECT is_admin FROM invitations WHERE organization_id=$1',[company.organization.id])).rows[0].is_admin,true);
+  const integration=await createIntegration(actor,{slug:'external-crm',name:'CRM',connectionType:'oidc',redirectUri:'https://example.com/callback',backchannelLogoutUri:'https://example.com/logout'});
+  assert.equal(integration.status,'suspended');assert.equal((await listProducts(actor)).find(p=>p.id==='external-crm')!.status,'suspended');
+  const stored=(await pool.query('SELECT * FROM oidc_clients WHERE product_id=$1',['external-crm'])).rows[0];assert.notEqual(stored.client_secret_hash,integration.clientSecret);assert.ok(verifyClientSecret(integration.clientSecret!,stored.client_secret_hash));
+  const org=company.organization.id,user=(await pool.query("INSERT INTO users(name,email) VALUES('Member','new-member@example.invalid') RETURNING id")).rows[0].id;
+  await pool.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[org,user]);
+  const contract=(await pool.query("INSERT INTO subscriptions(organization_id,product_id,starts_on) VALUES($1,'external-crm','2020-01-01') RETURNING id",[org])).rows[0].id;
+  await pool.query("INSERT INTO entitlements(subscription_id,product_id,key,\"limit\") VALUES($1,'external-crm','seats',2)",[contract]);
+  await contractMembers(actor,contract,{action:'add',userId:user,role:'viewer'});
+  assert.equal((await externalAccess(user,integration.clientId!)).length,0);
+  const goodFetch=(async()=>new Response(null,{status:200})) as typeof fetch;
+  assert.equal((await syncProduct(actor,'external-crm',goodFetch)).result,'success');assert.equal((await externalAccess(user,integration.clientId!)).length,1);
+  await assert.rejects(()=>contractMembers(viewer,contract));
+  const outside=(await pool.query("INSERT INTO users(name,email) VALUES('Outside','new-outside@example.invalid') RETURNING id")).rows[0].id;
+  await assert.rejects(()=>contractMembers(actor,contract,{action:'add',userId:outside,role:'owner'}));
+  const credential=(await pool.query("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,'new-key',$2,0,'test') RETURNING id",[user,Buffer.from([1])])).rows[0].id;
+  const session=(await pool.query("INSERT INTO sessions(user_id,credential_id,token_hash,kind,device_name,expires_at) VALUES($1,$2,'session-hash','mobile','test',now()+interval '1 hour') RETURNING id",[user,credential])).rows[0].id;
+  await pool.query("INSERT INTO external_grants(grant_id,client_id,contract_id,user_id,session_id) VALUES('grant',$1,$2,$3,$4)",[integration.clientId,contract,user,session]);
+  const claims=await externalClaims(user,integration.clientId!,'grant');assert.equal(claims?.org_id,org);assert.equal(claims?.role,'viewer');assert.ok(!('limits' in claims!));
+  await contractMembers(actor,contract,{action:'remove',userId:user});assert.equal(await externalClaims(user,integration.clientId!,'grant'),null);assert.equal((await pool.query('SELECT * FROM logout_jobs')).rowCount,1);
+  const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});process.env.OIDC_JWKS=JSON.stringify({keys:[{...privateKey.export({format:'jwk'}),kid:'logout-test',alg:'RS256'}]});
+  let notified=0;await dispatchLogoutJobs({query:pool.query.bind(pool) as any},(async(_url,options)=>{const token=new URLSearchParams(String(options?.body)).get('logout_token')!;const verified=await jwtVerify(token,await importJWK({...publicKey.export({format:'jwk'}),alg:'RS256'}),{audience:integration.clientId});assert.equal(verified.payload.sub,user);notified++;return new Response(null,{status:200});}) as typeof fetch);assert.equal(notified,1);
+  const rotated=await rotateIntegrationSecret(actor,'external-crm');const next=(await pool.query('SELECT client_secret_hash FROM oidc_clients WHERE product_id=$1',['external-crm'])).rows[0];assert.ok(!verifyClientSecret(integration.clientSecret!,next.client_secret_hash));assert.ok(verifyClientSecret(rotated.clientSecret,next.client_secret_hash));
+  assert.equal((await syncProduct(actor,'external-crm',(async()=>{throw Error('private upstream secret');}) as typeof fetch)).result,'error');
+  const jobs=(await pool.query('SELECT * FROM sync_jobs')).rows;assert.ok(jobs.every(j=>j.finished_at));assert.ok(jobs.every(j=>!String(j.error_message).includes('private upstream secret')));
+  await pool.query("INSERT INTO sync_jobs(product_id,started_at) VALUES('external-crm',now()-interval '31 seconds')");await listProducts(actor);assert.equal((await pool.query("SELECT count(*) FROM sync_jobs WHERE result='running'")).rows[0].count,'0');
+ }finally{process.env=saved;delete (globalThis as any).kagimoPool;await pool.end();await db.close();}
+});

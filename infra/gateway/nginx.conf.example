@@ -1,0 +1,66 @@
+# Install in an HTTPS server block, with a certificate for the gateway domain.
+# Replace crm.customer.example and legacy.internal.example before enabling.
+server {
+ listen 443 ssl;
+ server_name crm.customer.example;
+ ssl_certificate /etc/letsencrypt/live/crm.customer.example/fullchain.pem;
+ ssl_certificate_key /etc/letsencrypt/live/crm.customer.example/privkey.pem;
+ location = /_gateway_health {
+  proxy_pass http://127.0.0.1:4181/health;
+  proxy_pass_request_body off;
+  proxy_pass_request_headers off;
+  proxy_set_header Content-Length "";
+ }
+ location /oauth2/ {
+  proxy_pass http://127.0.0.1:4180;
+  proxy_set_header Host $host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-Proto https;
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_set_header X-Auth-Request-Redirect https://crm.customer.example/;
+ }
+ location = /_kagimo_authorize {
+  internal;
+  proxy_pass http://127.0.0.1:4181/authorize;
+  proxy_pass_request_body off;
+  proxy_set_header Content-Length "";
+  proxy_set_header Cookie $http_cookie;
+  proxy_set_header X-Original-URL https://crm.customer.example$request_uri;
+ }
+ location / {
+  auth_request /_kagimo_authorize;
+  error_page 401 = /oauth2/start;
+  auth_request_set $kg_user $upstream_http_x_kagimo_user;
+  auth_request_set $kg_email $upstream_http_x_kagimo_email;
+  auth_request_set $kg_org $upstream_http_x_kagimo_organization;
+  auth_request_set $kg_cookie $upstream_http_set_cookie;
+  add_header Set-Cookie $kg_cookie always;
+  # Do not forward ANY input headers: build an explicit allowlist. This strips
+  # every incoming X-Kagimo-*, not just the three names used by this deployment.
+  proxy_pass_request_headers off;
+  proxy_set_header Host legacy.internal.example;
+  proxy_set_header Content-Type $http_content_type;
+  proxy_set_header Accept $http_accept;
+  proxy_set_header Cookie $http_cookie;
+  proxy_set_header User-Agent $http_user_agent;
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_set_header X-Forwarded-Proto https;
+  proxy_set_header X-Kagimo-User $kg_user;
+  proxy_set_header X-Kagimo-Email $kg_email;
+  proxy_set_header X-Kagimo-Organization $kg_org;
+  proxy_ssl_server_name on;
+  proxy_ssl_name legacy.internal.example;
+  proxy_ssl_verify on;
+  proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+  proxy_connect_timeout 5s;
+  proxy_read_timeout 30s;
+  proxy_intercept_errors on;
+  error_page 502 504 = /_upstream_unavailable;
+  proxy_pass https://legacy.internal.example;
+ }
+ location = /_upstream_unavailable {
+  internal;
+  default_type text/plain;
+  return 503 '接続先のシステムが応答していません';
+ }
+}

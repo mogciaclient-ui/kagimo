@@ -15,7 +15,7 @@ export async function signalAccess(subject:string,db:{query:(sql:string,values?:
  EXISTS(SELECT 1 FROM organization_contract_integrations ci WHERE ci.organization_id=o.id AND ci.product_id='signal')
  OR EXISTS(SELECT 1 FROM subscriptions s WHERE s.organization_id=o.id AND s.product_id='signal'))))
  AND ((NOT o.contracts_managed AND NOT EXISTS(SELECT 1 FROM organization_contract_integrations ci WHERE ci.organization_id=o.id AND ci.product_id='signal') AND NOT EXISTS(SELECT 1 FROM contract_integrations ci WHERE ci.product_id='signal' AND ci.enabled))
- OR EXISTS(SELECT 1 FROM subscriptions s WHERE s.organization_id=o.id AND s.product_id='signal' AND s.status='active' AND s.starts_on<=(now() AT TIME ZONE 'Asia/Tokyo')::date AND (s.ends_on IS NULL OR s.ends_on>=(now() AT TIME ZONE 'Asia/Tokyo')::date))) ORDER BY o.name,o.id`,[subject,operator]);
+ OR EXISTS(SELECT 1 FROM subscriptions s WHERE s.organization_id=o.id AND s.product_id='signal' AND s.status IN ('active','trial') AND s.starts_on<=(now() AT TIME ZONE 'Asia/Tokyo')::date AND (s.ends_on IS NULL OR s.ends_on>=(now() AT TIME ZONE 'Asia/Tokyo')::date))) ORDER BY o.name,o.id`,[subject,operator]);
  if(!rows.length)return null;
  return {user,operator,organizations:rows.map(o=>({...o,...(operator?{access:'operator' as const}:{})})) as SignalOrganizationAccess[]};
 }

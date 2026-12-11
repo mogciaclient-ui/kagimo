@@ -1,4 +1,8 @@
+import {dispatchLogoutJobs} from '@/lib/backchannel-logout';
 import {staffAccount} from '@/lib/staff-account';
+import {authenticationOptions,finishAuthentication} from '@/lib/webauthn';
+import {listProducts,productDetail,createIntegration,rotateIntegrationSecret,syncProduct,contractMembers,liveProductUsage} from '@/lib/staff-products';
+import {revokeExternalGrants} from '@/lib/external-access';
 import {createCustomerCompany} from '@/lib/company-onboarding';
 import {listSignalWorkspaces,connectSignalWorkspace} from '@/lib/signal-workspaces';
 import {customerAccounts,inviteCustomer,configureCustomerSignal,sendCustomerInvitation} from '@/lib/customer-onboarding';
@@ -42,6 +46,20 @@ async function handle(req:NextRequest){
  }
  if(path[0]==='account')return json(await staffAccount(path.slice(1),req.method,body));
  const s=await staffSession(false,false,path[0]!=='me');const scope=staffScope(s);
+ if(path[0]==='products'){
+  if(req.method==='GET'&&path[2]==='usage')return json(await liveProductUsage(s,path[1],id(req.nextUrl.searchParams.get('organizationId'))));
+  if(req.method==='GET')return json(path[1]?await productDetail(s,path[1]):await listProducts(s));
+  assert(path.length===3&&path[2]==='sync','見つかりません',404);return json(await syncProduct(s,path[1]));
+ }
+ if(path[0]==='integrations'){
+  authorizeStaff(s,'staff');
+  if(req.method==='GET')return json((await query('SELECT p.id,p.name,p.connection_type,p.status,c.config,o.client_id,o.redirect_uris,o.scopes,o.backchannel_logout_uri FROM products p LEFT JOIN product_connections c ON c.product_id=p.id LEFT JOIN oidc_clients o ON o.product_id=p.id ORDER BY p.name')).rows);
+  if(path.length===1)return json(await createIntegration(s,body),201);
+  if(path.length===3&&path[2]==='rotate')return json(await rotateIntegrationSecret(s,path[1]));
+  if(path.length===3&&path[2]==='test'){requireStaffFresh(s);return json(await syncProduct(s,path[1]));}
+  throw new HttpError(404,'見つかりません');
+ }
+ if(path[0]==='contract-members'){assert(path.length===2,'見つかりません',404);const result=await contractMembers(s,id(path[1]),req.method==='POST'?body:undefined);if(req.method==='POST')await dispatchLogoutJobs().catch(()=>{});return json(result);}
  const record=async(action:string,org:string|null,target:string|null,before:unknown=null,after:unknown=null)=>{await query('INSERT INTO audit_logs(action,user_id,organization_id,target,before_value,after_value) VALUES($1,$2,$3,$4,$5,$6)',[action,s.user_id,org,target,JSON.stringify(before),JSON.stringify(after)]);};
  if(path[0]==='operations'){assert(s.role==='owner','この操作はownerだけが実行できます',403);assert(req.method==='GET','対応していません',405);return json(await operationsStatus());}
  if(path[0]==='me')return json({name:s.name,role:s.role,products:s.products,authAt:s.auth_at,loginURL:`${origin}/login?intent=staff`});
@@ -59,7 +77,7 @@ async function handle(req:NextRequest){
   return json(result);
  }
  if(path[0]==='logout'&&req.method==='POST'){await query('UPDATE staff_sessions SET revoked_at=now() WHERE id=$1',[s.id]);(await cookies()).delete('kg_staff');return json({ok:true});}
- if(path[0]==='catalog')return json({products:(await query('SELECT id,name,admin_url FROM products WHERE ($1::text[] IS NULL OR id=ANY($1)) ORDER BY name',[scope])).rows,definitions:(await query('SELECT * FROM entitlement_definitions WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY sort_order,key',[scope])).rows,plans:(await query('SELECT * FROM plans WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY name',[scope])).rows});
+ if(path[0]==='catalog')return json({products:(await query('SELECT id,name,admin_url,status FROM products WHERE ($1::text[] IS NULL OR id=ANY($1)) ORDER BY name',[scope])).rows,definitions:(await query('SELECT * FROM entitlement_definitions WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY sort_order,key',[scope])).rows,plans:(await query('SELECT * FROM plans WHERE ($1::text[] IS NULL OR product_id=ANY($1)) ORDER BY name',[scope])).rows});
  if(path[0]==='plans'){
   if(req.method==='POST'){
    authorizeStaff(s,'plans');const product=text(body.productId,100),name=text(body.name,100);assert(name,'プラン名を入力してください');
@@ -146,7 +164,7 @@ async function handle(req:NextRequest){
   const search=text(req.nextUrl.searchParams.get('q')||'',200),product=req.nextUrl.searchParams.get('product')||'',status=req.nextUrl.searchParams.get('status')||'';
   if(product)authorizeStaff(s,'read',product);
   await record('staff.organizations_viewed',null,null);
-  return json((await query(`SELECT o.*,COALESCE((SELECT jsonb_agg(jsonb_build_object('product_id',s.product_id,'status',s.status,'near_limit',EXISTS(SELECT 1 FROM entitlements e JOIN usage_snapshots u ON u.organization_id=o.id AND u.product_id=e.product_id AND u.key=e.key WHERE e.subscription_id=s.id AND e."limit" IS NOT NULL AND u.value>=e."limit"*0.8))) FROM (SELECT DISTINCT ON(product_id) * FROM subscriptions WHERE organization_id=o.id AND ($4::text[] IS NULL OR product_id=ANY($4)) ORDER BY product_id,(status<>'ended') DESC,updated_at DESC) s),'[]') AS subscriptions FROM organizations o WHERE o.name ILIKE '%'||$1||'%' AND ($4::text[] IS NULL OR EXISTS(SELECT 1 FROM subscriptions v WHERE v.organization_id=o.id AND v.product_id=ANY($4)) OR EXISTS(SELECT 1 FROM organization_contract_integrations v WHERE v.organization_id=o.id AND v.product_id=ANY($4))) AND (($2='' AND $3='') OR EXISTS(SELECT 1 FROM subscriptions WHERE organization_id=o.id AND ($2='' OR product_id=$2) AND ($3='' OR status=$3) AND ($4::text[] IS NULL OR product_id=ANY($4)))) ORDER BY o.name LIMIT 200`,[search,product,status,scope])).rows);
+  return json((await query(`SELECT o.*,COALESCE((SELECT jsonb_agg(jsonb_build_object('product_id',s.product_id,'status',s.status,'ends_on',s.ends_on,'near_limit',EXISTS(SELECT 1 FROM entitlements e JOIN usage_snapshots u ON u.organization_id=o.id AND u.product_id=e.product_id AND u.key=e.key AND u.received_at>now()-interval '5 minutes' WHERE e.subscription_id=s.id AND e."limit" IS NOT NULL AND u.value>=e."limit"*0.8))) FROM (SELECT DISTINCT ON(product_id) * FROM subscriptions WHERE organization_id=o.id AND ($4::text[] IS NULL OR product_id=ANY($4)) ORDER BY product_id,(status<>'ended') DESC,updated_at DESC) s),'[]') AS subscriptions FROM organizations o WHERE o.name ILIKE '%'||$1||'%' AND ($4::text[] IS NULL OR EXISTS(SELECT 1 FROM subscriptions v WHERE v.organization_id=o.id AND v.product_id=ANY($4)) OR EXISTS(SELECT 1 FROM organization_contract_integrations v WHERE v.organization_id=o.id AND v.product_id=ANY($4))) AND (($2='' AND $3='') OR EXISTS(SELECT 1 FROM subscriptions WHERE organization_id=o.id AND ($2='' OR product_id=$2) AND ($3='' OR status=$3) AND ($4::text[] IS NULL OR product_id=ANY($4)))) ORDER BY o.name LIMIT 200`,[search,product,status,scope])).rows);
  }
  if(path[0]==='organizations'&&path[1]){
   const orgId=id(path[1]);const org=await staffOrganization(s,orgId);
@@ -154,7 +172,7 @@ async function handle(req:NextRequest){
    authorizeStaff(s,'companies');const name=text(body.name,200);assert(name,'会社名が必要です');await transaction(async db=>{const before=(await db.query('SELECT * FROM organizations WHERE id=$1 FOR UPDATE',[orgId])).rows[0];const after=(await db.query('UPDATE organizations SET name=$2,contact_name=$3,note=$4 WHERE id=$1 RETURNING *',[orgId,name,text(body.contact_name||'',200),text(body.note||'')])).rows[0];await db.query('INSERT INTO audit_logs(action,user_id,organization_id,target,before_value,after_value) VALUES($1,$2,$3,$3,$4,$5)',['staff.organization_updated',s.user_id,orgId,JSON.stringify(before),JSON.stringify(after)]);});
   }
   await record('staff.organization_viewed',orgId,orgId);
-  return json({organization:(await query('SELECT * FROM organizations WHERE id=$1',[orgId])).rows[0],subscriptions:(await query(`SELECT s.*,p.name AS product_name,p.admin_url,pl.name AS plan_name,COALESCE((SELECT jsonb_agg(jsonb_build_object('key',e.key,'label',d.label,'unit',d.unit,'limit',e."limit",'usage',u.value,'reported_at',u.reported_at) ORDER BY d.sort_order) FROM entitlements e JOIN entitlement_definitions d ON d.product_id=e.product_id AND d.key=e.key LEFT JOIN usage_snapshots u ON u.organization_id=s.organization_id AND u.product_id=e.product_id AND u.key=e.key WHERE e.subscription_id=s.id),'[]') AS entitlements FROM subscriptions s JOIN products p ON p.id=s.product_id LEFT JOIN plans pl ON pl.id=s.plan_id WHERE s.organization_id=$1 AND ($2::text[] IS NULL OR s.product_id=ANY($2)) ORDER BY s.updated_at DESC`,[orgId,scope])).rows,members:(await query(`SELECT u.id,u.name,u.email,m.is_admin,m.status FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=$1 ORDER BY m.is_admin DESC,u.name`,[orgId])).rows,invitations:(await query('SELECT id,name,email,expires_at,used_at,revoked_at,delivery_failed FROM invitations WHERE organization_id=$1 AND is_admin ORDER BY expires_at DESC',[orgId])).rows});
+  return json({organization:(await query('SELECT * FROM organizations WHERE id=$1',[orgId])).rows[0],subscriptions:(await query(`SELECT s.*,p.name AS product_name,p.admin_url,pl.name AS plan_name,COALESCE((SELECT jsonb_agg(jsonb_build_object('key',e.key,'label',d.label,'unit',d.unit,'limit',e."limit",'usage',u.value,'reported_at',u.reported_at) ORDER BY d.sort_order) FROM entitlements e JOIN entitlement_definitions d ON d.product_id=e.product_id AND d.key=e.key LEFT JOIN usage_snapshots u ON u.organization_id=s.organization_id AND u.product_id=e.product_id AND u.key=e.key AND u.received_at>now()-interval '5 minutes' WHERE e.subscription_id=s.id),'[]') AS entitlements FROM subscriptions s JOIN products p ON p.id=s.product_id LEFT JOIN plans pl ON pl.id=s.plan_id WHERE s.organization_id=$1 AND ($2::text[] IS NULL OR s.product_id=ANY($2)) ORDER BY s.updated_at DESC`,[orgId,scope])).rows,members:(await query(`SELECT u.id,u.name,u.email,m.is_admin,m.status FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=$1 ORDER BY m.is_admin DESC,u.name`,[orgId])).rows,invitations:(await query('SELECT id,name,email,expires_at,used_at,revoked_at,delivery_failed FROM invitations WHERE organization_id=$1 AND is_admin ORDER BY expires_at DESC',[orgId])).rows});
  }
  if(path[0]==='invite-admin'&&req.method==='POST'){
   authorizeStaff(s,'invite');requireStaffFresh(s);await rateLimit(`staff-invite:${s.user_id}`,20,3600);
@@ -177,8 +195,11 @@ async function handle(req:NextRequest){
  }
  if(path[0]==='subscriptions'&&req.method==='POST'){
   const orgId=id(body.organizationId),product=text(body.productId,100);authorizeStaff(s,'contracts',product);await staffOrganization(s,orgId);
+  assert(body.status===undefined||['active','trial'].includes(body.status),'契約の状態を確認してください');
+  assert((await query("SELECT 1 FROM products WHERE id=$1 AND status<>'suspended'",[product])).rowCount,'接続テストが完了したプロダクトを選んでください',409);
   const definitions=(await query('SELECT key FROM entitlement_definitions WHERE product_id=$1',[product])).rows;
-  let limits:Record<string,number|null>;try{limits=validateLimits(body.limits,definitions.map(d=>d.key));}catch(e){throw new HttpError(400,(e as Error).message);}
+  const initialLimits=body.limits??(body.planId?(await query('SELECT default_limits FROM plans WHERE id=$1 AND product_id=$2',[id(body.planId),product])).rows[0]?.default_limits:undefined);
+  let limits:Record<string,number|null>;try{limits=validateLimits(initialLimits,definitions.map(d=>d.key));}catch(e){throw new HttpError(400,(e as Error).message);}
   const starts=date(body.startsOn),ends=date(body.endsOn,true);assert(!ends||ends>=starts!,'終了日は開始日以降にしてください');
   if(body.planId)assert((await query('SELECT 1 FROM plans p WHERE p.id=$1 AND p.product_id=$2 AND (p.is_active OR EXISTS(SELECT 1 FROM subscriptions t WHERE t.id=$3 AND t.plan_id=p.id AND t.organization_id=$4 AND t.product_id=$2))',[id(body.planId),product,body.id?id(body.id):null,orgId])).rowCount,'プランを確認してください');
   const result=await transaction(async db=>{
@@ -189,19 +210,29 @@ async function handle(req:NextRequest){
    const periodNarrowed=before&&(String(starts)>String(before.starts_on)||ends!==null&&(before.ends_on===null||ends<String(before.ends_on)));if(lower||periodNarrowed)requireStaffFresh(s);
    const usage=(await db.query('SELECT key,value FROM usage_snapshots WHERE organization_id=$1 AND product_id=$2',[orgId,product])).rows;
    const exceeds=usage.some(u=>limits[u.key]!==null&&Number(u.value)>Number(limits[u.key]));assert(!exceeds||body.confirmBelowUsage===true,'現在の使用数を下回ります 既存データを消さず新規追加を止めることを確認してください',409);
-   const after=before?(await db.query('UPDATE subscriptions SET plan_id=$2,starts_on=$3,ends_on=$4,note=$5,updated_by=$6,updated_at=now(),revision=revision+1 WHERE id=$1 RETURNING *',[before.id,body.planId||null,starts,ends,text(body.note||''),s.user_id])).rows[0]:(await db.query('INSERT INTO subscriptions(organization_id,product_id,plan_id,starts_on,ends_on,note,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[orgId,product,body.planId||null,starts,ends,text(body.note||''),s.user_id])).rows[0];
+   const after=before?(await db.query('UPDATE subscriptions SET plan_id=$2,starts_on=$3,ends_on=$4,note=$5,updated_by=$6,updated_at=now(),revision=revision+1 WHERE id=$1 RETURNING *',[before.id,body.planId||null,starts,ends,text(body.note||''),s.user_id])).rows[0]:(await db.query('INSERT INTO subscriptions(organization_id,product_id,plan_id,starts_on,ends_on,note,updated_by,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[orgId,product,body.planId||null,starts,ends,text(body.note||''),s.user_id,body.status||'active'])).rows[0];
    await db.query('INSERT INTO organization_contract_integrations(organization_id,product_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[orgId,product]);
    for(const [key,value] of Object.entries(limits))await db.query('INSERT INTO entitlements(subscription_id,product_id,key,"limit") VALUES($1,$2,$3,$4) ON CONFLICT(subscription_id,key) DO UPDATE SET "limit"=$4',[after.id,product,key,value]);
    await db.query('INSERT INTO audit_logs(action,user_id,organization_id,target,before_value,after_value,product_id) VALUES($1,$2,$3,$4,$5,$6,$7)',['staff.subscription_updated',s.user_id,orgId,after.id,JSON.stringify(before?{...before,limits:Object.fromEntries(old.map(e=>[e.key,e.limit]))}:null),JSON.stringify({...after,limits}),product]);await enqueueContractWebhook(db,after);return after;
   });await flushWebhooks(result.id).catch(()=>{});return json(result);
  }
+ if(path[0]==='subscription-state-options'&&req.method==='POST'){
+  const contract=(await query('SELECT * FROM subscriptions WHERE id=$1',[id(body.id)])).rows[0];assert(contract,'契約が見つかりません',404);authorizeStaff(s,'contracts',contract.product_id);assert(contract.status!=='ended'&&contract.revision===body.revision,'契約が変更されています',409);
+  return json(await authenticationOptions({staffUserId:s.user_id,terminateContractId:contract.id,contractRevision:contract.revision}));
+ }
  if(path[0]==='subscription-state'&&req.method==='POST'){
-  authorizeStaff(s,'contracts');requireStaffFresh(s);assert(['active','suspended','ended'].includes(body.status),'状態を確認してください');const reason=text(body.reason);assert(reason,'理由を入力してください');
+  authorizeStaff(s,'contracts');assert(['active','suspended','ended'].includes(body.status),'状態を確認してください');const reason=text(body.reason);assert(reason,'理由を入力してください');
+  if(body.status==='ended'){
+   assert(body.response&&typeof body.response==='object','解約にはパスキーでもう一度本人確認してください',403);
+   const proof=await finishAuthentication(body.response,adminOrigin);
+   assert(proof.userId===s.user_id&&proof.context.staffUserId===s.user_id&&proof.context.terminateContractId===id(body.id)&&proof.context.contractRevision===body.revision,'この契約の本人確認をやり直してください',403);
+  }else requireStaffFresh(s);
   await transaction(async db=>{
    const before=(await db.query('SELECT * FROM subscriptions WHERE id=$1 FOR UPDATE',[id(body.id)])).rows[0];assert(before,'契約が見つかりません',404);authorizeStaff(s,'contracts',before.product_id);assert(before.status!=='ended','終了した契約は再開できません',409);assert(before.revision===body.revision,'別の変更があります 再読み込みしてください',409);
    const after=(await db.query('UPDATE subscriptions SET status=$2,updated_by=$3,updated_at=now(),revision=revision+1 WHERE id=$1 RETURNING *',[before.id,body.status,s.user_id])).rows[0];
+   if(body.status!=='active')await revokeExternalGrants(db as any,before.id);
    await db.query('INSERT INTO audit_logs(action,user_id,organization_id,target,before_value,after_value,product_id) VALUES($1,$2,$3,$4,$5,$6,$7)',['staff.subscription_state',s.user_id,before.organization_id,before.id,JSON.stringify(before),JSON.stringify({...after,reason}),before.product_id]);await enqueueContractWebhook(db,after);
-  });await flushWebhooks(body.id).catch(()=>{});return json({ok:true});
+  });await dispatchLogoutJobs().catch(()=>{});await flushWebhooks(body.id).catch(()=>{});return json({ok:true});
  }
  throw new HttpError(404,'見つかりません');
 }

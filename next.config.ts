@@ -3,6 +3,7 @@ const config: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
   async rewrites(){return [
+    ...['authorize','token','userinfo','jwks','logout'].map(path=>({source:`/${path}`,destination:`/api/identity/${path}`})),
     {source:'/oidc/:path*',destination:'/api/identity/oidc/:path*'},
     {source:'/.well-known/:path*',destination:'/api/identity/.well-known/:path*'},
     {source:'/interaction/:path*',destination:'/api/identity/interaction/:path*'},

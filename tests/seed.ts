@@ -128,4 +128,11 @@ for(const [index,name] of ['admin','shared','single','employee','outsider','susp
  await db.query("INSERT INTO sessions(user_id,credential_id,token_hash,kind,device_name,expires_at) VALUES($1,$2,$3,'mobile','isolation',now()+interval '1 day')",[user,key,hash(`e2e-isolation-${name}`)]);
  await db.query("INSERT INTO audit_logs(action,user_id,organization_id,target) VALUES('isolation.visible',$1,$2,$3),('isolation.hidden',$1,$4,$5),('isolation.personal',$1,NULL,$6)",[user,isolationOrgs[0].id,`visible-${index}`,isolationOrgs[1].id,`hidden-${index}`,`personal-${index}`]);
 }
+const terminationUser=(await db.query<{id:string}>("INSERT INTO users(name,email) VALUES('解約確認担当','termination@example.invalid') RETURNING id")).rows[0].id;
+await db.query("INSERT INTO staff(user_id,role,products) VALUES($1,'manager','[\"signal\"]')",[terminationUser]);
+await db.query('INSERT INTO memberships(organization_id,user_id) VALUES($1,$2)',[rows[0].id,terminationUser]);
+const terminationKey=(await db.query<{id:string}>("INSERT INTO credentials(user_id,credential_id,public_key,sign_count,device_name) VALUES($1,'termination-fixture',$2,0,'fixture') RETURNING id",[terminationUser,new Uint8Array([1])])).rows[0].id;
+await db.query('INSERT INTO staff_sessions(user_id,credential_id,token_hash) VALUES($1,$2,$3)',[terminationUser,terminationKey,hash('e2e-termination-staff')]);
+await db.query("INSERT INTO invitations(organization_id,name,email,roles,reset_user_id,token_hash) VALUES($1,'解約確認担当','termination@example.invalid','{}',$2,$3)",[rows[0].id,terminationUser,hash('e2e-termination-registration')]);
+await db.exec(await readFile('db/012-admin-integrations.sql','utf8'));
 await db.close();

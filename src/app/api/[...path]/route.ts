@@ -1,3 +1,7 @@
+import {recordLoginQrReuseReport} from '@/lib/qr-reuse-report';
+import {dispatchLogoutJobs} from '@/lib/backchannel-logout';
+import {externalInteraction,revokeExternalUserGrants} from '@/lib/external-access';
+import {upmoInteraction,upmoAccess,bindUpmoSession} from '@/lib/upmo-identity';
 import {milqaInteraction,milqaAccess,bindMilqaSession} from '@/lib/milqa-identity';
 import {signalAccess} from '@/lib/signal-access';
 import { NextRequest, NextResponse } from 'next/server';
@@ -65,12 +69,15 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
   const interaction=readInteraction((await cookies()).get('kg_interaction')?.value);
   await query(`UPDATE login_requests SET status='expired' WHERE browser_secret_hash=$1 AND status IN ('pending','scanned','approved')`,[hash(browser)]);
   const milqa=await milqaInteraction(interaction);
-  const product=(await query('SELECT * FROM products WHERE id=$1',[milqa?'milqa':body.product||'signal'])).rows[0]; assert(product,'このサービスは登録されていません',404);
+  const upmo=await upmoInteraction(interaction);
+  const external=await externalInteraction(interaction);
+  const product=(await query('SELECT * FROM products WHERE id=$1',[external?external.product_id:upmo?'upmo':milqa?'milqa':body.product||'signal'])).rows[0]; assert(product,'このサービスは登録されていません',404);
+  assert(product.id!=='upmo'||upmo,'upmoのログイン要求から開き直してください',403);
   assert(product.id!=='milqa'||milqa,'milqaのログイン要求から開き直してください',403);
   const {rows}=await query(`INSERT INTO login_requests(product_id,qr_secret_hash,browser_secret_hash,number,candidates,pc_ip,pc_user_agent,interaction_uid)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,expires_at`,[product.id,hash(token),hash(browser),numbers.number,JSON.stringify(numbers.candidates),ip(req),ua,interaction]);
   const url=`${origin}/approve/${rows[0].id}#${token}`;
-  return json({id:rows[0].id,expiresAt:rows[0].expires_at,number:numbers.number,product:product.name,returnDomain:milqa?new URL(milqa.redirect).host:interaction&&process.env.SIGNAL_REDIRECT_URI?new URL(process.env.SIGNAL_REDIRECT_URI).host:undefined,qr:await QRCode.toDataURL(url,{margin:2,width:280,errorCorrectionLevel:'M',color:{dark:'#1A1A1A',light:'#FFFFFF'}})});
+  return json({id:rows[0].id,expiresAt:rows[0].expires_at,number:numbers.number,product:product.name,returnDomain:upmo?new URL(upmo.redirect).host:milqa?new URL(milqa.redirect).host:interaction&&process.env.SIGNAL_REDIRECT_URI?new URL(process.env.SIGNAL_REDIRECT_URI).host:undefined,qr:await QRCode.toDataURL(url,{margin:2,width:280,errorCorrectionLevel:'M',color:{dark:'#1A1A1A',light:'#FFFFFF'}})});
  }
  if(path==='login/status' && method==='GET') {
   const browser=(await cookies()).get('kg_browser')?.value; assert(browser,'このPCからの要求を確認できません',403);
@@ -110,7 +117,8 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
   }
   const milqa=await milqaInteraction(readInteraction((await cookies()).get('kg_interaction')?.value));
   assert(body.product!=='milqa'||milqa,'milqaのログイン要求が期限切れです milqaからログインし直してください',403);
-  return json(await authenticationOptions({direct:true,...(milqa&&body.intent!=='staff'&&body.intent!=='account'?{milqaInteraction:milqa.uid}:{}),intent:body.intent==='staff'?'staff':body.intent==='account'?'account':'service'}));
+  const upmo=await upmoInteraction(readInteraction((await cookies()).get('kg_interaction')?.value));
+  return json(await authenticationOptions({direct:true,...(upmo&&body.intent!=='staff'&&body.intent!=='account'?{upmoInteraction:upmo.uid}:{}),...(milqa&&body.intent!=='staff'&&body.intent!=='account'?{milqaInteraction:milqa.uid}:{}),intent:body.intent==='staff'?'staff':body.intent==='account'?'account':'service'}));
  }
  if(path==='login/verify' && method==='POST') {
   await rateLimit(`verify:${ip(req)}`,30,60);
@@ -135,7 +143,7 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
    assert(current,'このログイン要求を確認できません',404);requirePendingLogin(current);
    const access=current.product_id==='signal'?await signalAccess(result.userId):null;
    const operator=Boolean(access?.operator);
-   assert(current.product_id==='signal'?Boolean(access):current.product_id==='milqa'?Boolean(await milqaAccess(result.userId)):await contractAllowed(result.userId,current.product_id),'このサービスの契約は利用できません',403);
+   assert(current.product_id==='signal'?Boolean(access):current.product_id==='upmo'?Boolean(await upmoAccess(result.userId)):current.product_id==='milqa'?Boolean(await milqaAccess(result.userId)):await contractAllowed(result.userId,current.product_id),'このサービスの契約は利用できません',403);
    const {rowCount}=await query(`UPDATE login_requests l SET status='approved',user_id=$2,credential_id=$3,approved_at=now()
     WHERE l.id=$1 AND l.qr_secret_hash=$4 AND l.number=$5 AND l.status IN ('pending','scanned') AND l.expires_at>now()
     AND (EXISTS (SELECT 1 FROM memberships m JOIN organizations o ON o.id=m.organization_id JOIN product_roles pr ON pr.membership_id=m.id
@@ -143,6 +151,10 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
     AND EXISTS (SELECT 1 FROM credentials c JOIN users u ON u.id=c.user_id WHERE c.id=$3 AND c.revoked_at IS NULL AND u.status='active')`,
     [result.context.requestId,result.userId,result.credentialId,result.context.qrHash,result.context.number,operator]);
    assert(rowCount,'この要求は期限切れ、またはこのサービスを利用する権限がありません',403);
+   if(current.product_id==='upmo'){
+    assert(await upmoInteraction(current.interaction_uid),'upmoのログイン要求を確認できません',403);
+    await query('INSERT INTO upmo_login_proofs(request_id,verified_at) VALUES($1,$2)',[current.id,result.verifiedAt]);
+   }
    if(current.product_id==='milqa'){
     assert(await milqaInteraction(current.interaction_uid),'milqaのログイン要求を確認できません',403);
     await query('INSERT INTO milqa_login_proofs(request_id,verified_at) VALUES($1,$2)',[current.id,result.verifiedAt]);
@@ -163,11 +175,17 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
    WHERE m.user_id=$1 AND m.status='active' AND o.status='active' AND (o.auth_policy='all' OR $2) LIMIT 1`,[result.userId,accountMobile])).rowCount;
   assert(allowed,'この会社ではスマホのQRログインを利用してください',403);
   const milqa=await milqaInteraction(readInteraction((await cookies()).get('kg_interaction')?.value));
+  const upmo=await upmoInteraction(readInteraction((await cookies()).get('kg_interaction')?.value));
+  if(result.context.upmoInteraction){
+   assert(upmo&&upmo.uid===result.context.upmoInteraction,'ログイン要求が変わりました やり直してください',403);
+   assert(await upmoAccess(result.userId,undefined,false),'upmoを利用する権限がありません',403);
+  }
   if(result.context.milqaInteraction){
    assert(milqa&&milqa.uid===result.context.milqaInteraction,'ログイン要求が変わりました やり直してください',403);
    assert(await milqaAccess(result.userId,undefined,false),'milqaを利用する権限がありません',403);
   }
   const created=await createSession(result.userId,result.credentialId,ua,accountMobile?'mobile':'pc');
+  if(result.context.upmoInteraction)await bindUpmoSession(created.token,result.context.upmoInteraction,result.verifiedAt);
   if(result.context.milqaInteraction)await bindMilqaSession(created.token,result.context.milqaInteraction,result.verifiedAt);
   await audit('login.direct',result.userId,undefined,undefined,req);
   const interaction=readInteraction((await cookies()).get('kg_interaction')?.value);
@@ -184,6 +202,10 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
     WHERE m.user_id=l.user_id AND m.status='active' AND o.status='active' AND p.product=l.product_id) OR ($3 AND l.product_id='signal' AND EXISTS(SELECT 1 FROM staff f WHERE f.user_id=l.user_id AND f.role='owner' AND f.status='active' AND f.products='[]'::jsonb))) RETURNING l.*`,[requestId,hash(browser),process.env.SIGNAL_OPERATOR_ACCESS_ENABLED==='1']);
    assert(rows[0],'このPCではログインを完了できません QRを表示し直してください',403);
    if(rows[0].product_id==='signal')assert(await signalAccess(rows[0].user_id,db),'このサービスを利用できません',403);
+   if(rows[0].product_id==='upmo'){
+    assert(await upmoInteraction(rows[0].interaction_uid,db),'upmoのログイン要求を確認できません',403);
+    assert(await upmoAccess(rows[0].user_id,db),'upmoを利用する権限がありません',403);
+   }
    if(rows[0].product_id==='milqa'){
     assert(await milqaInteraction(rows[0].interaction_uid,db),'milqaのログイン要求を確認できません',403);
     assert(await milqaAccess(rows[0].user_id,db),'milqaを利用する権限がありません',403);
@@ -192,6 +214,12 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
    return rows[0];
   });
   const created=await createSession(r.user_id,r.credential_id,ua,'pc');
+  if(await externalInteraction(r.interaction_uid))await query('INSERT INTO external_session_proofs(session_id,interaction_uid,via_qr) SELECT id,$2,true FROM sessions WHERE token_hash=$1',[hash(created.token),r.interaction_uid]);
+  if(r.product_id==='upmo'){
+   const proof=(await query('DELETE FROM upmo_login_proofs WHERE request_id=$1 RETURNING verified_at',[r.id])).rows[0];
+   assert(proof,'upmoの本人確認が必要です',403);
+   await bindUpmoSession(created.token,r.interaction_uid,new Date(proof.verified_at),undefined,true);
+  }
   if(r.product_id==='milqa'){
    const proof=(await query('DELETE FROM milqa_login_proofs WHERE request_id=$1 RETURNING verified_at',[r.id])).rows[0];
    assert(proof,'milqaの本人確認が必要です',403);
@@ -303,7 +331,8 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
    userId=i.user_id;organizationId=i.organization_id;target=`invitation:${i.id}`;
   }
   await rateLimit(`security-report-target:${target}`,1,3600);
-  await audit('security.qr_reuse_reported',userId,target,organizationId,req);
+  if(body.context==='login')await recordLoginQrReuseReport(id(body.id),ip(req),ua);
+  else await audit('security.qr_reuse_reported',userId,target,organizationId,req);
   await queueSecurityNotice(userId,'使用済みのQRについて、心当たりがないとの報告がありました');
   return json({ok:true});
  }
@@ -354,11 +383,13 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
   await transaction(async db=>{
    await db.query('UPDATE memberships SET status=$2 WHERE id=$1',[m.id,body.status]);
    if(body.status==='suspended') {
+    await revokeExternalUserGrants(db as any,m.user_id,s.membership.organization_id);
     await db.query('UPDATE sessions SET revoked_at=now() WHERE user_id=$1',[m.user_id]);
     await db.query(`DELETE FROM oidc_store WHERE payload->>'accountId'=$1`,[m.user_id]);
     await db.query('UPDATE product_sessions SET revoked_at=now() WHERE user_id=$1',[m.user_id]);
    }
   });
+  await dispatchLogoutJobs().catch(()=>{});
   await audit(`member.${body.status}`,s.user_id,m.user_id,s.membership.organization_id,req);return json({ok:true});
  }
  if(path==='admin/credential' && method==='POST') {

@@ -26,21 +26,21 @@ test('owner manages plans and scope changes take effect on the next API request'
  const owner=await staff(playwright,'e2e-staff-1');
  const created=await owner.post('/api/staff/plans',{data:{productId:'signal',name:'テスト用スタンダード',defaultLimits:{sns_accounts:5},isActive:true}});expect(created.status()).toBe(200);
  const plans=await (await owner.get('/api/staff/plans')).json();const plan=plans.find((p:{name:string})=>p.name==='テスト用スタンダード');
- await context.addCookies([{name:'kg_staff',value:'e2e-staff-1',url:base}]);await page.goto('/staff');await page.getByRole('button',{name:'プランの設定',exact:true}).click();await expect(page.getByRole('heading',{name:'テスト用スタンダード'})).toBeVisible();
- await page.getByRole('button',{name:'プランを変更',exact:true}).click();await page.getByLabel('プラン名').fill('テスト用プラン改定');await page.getByRole('button',{name:'プランを保存',exact:true}).click();await expect(page.getByRole('heading',{name:'テスト用プラン改定'})).toBeVisible();
+ await context.addCookies([{name:'kg_staff',value:'e2e-staff-1',url:base}]);await page.goto('/staff/products/signal');await page.getByRole('button',{name:'プラン',exact:true}).click();await expect(page.getByRole('heading',{name:'テスト用スタンダード'})).toBeVisible();
+ await page.locator('section').filter({has:page.getByRole('heading',{name:'テスト用スタンダード',exact:true})}).getByRole('button',{name:'プランを変更',exact:true}).click();await page.getByLabel('プラン名').fill('テスト用プラン改定');await page.getByRole('button',{name:'プランを保存',exact:true}).click();await expect(page.getByRole('heading',{name:'テスト用プラン改定'})).toBeVisible();
  expect((await owner.post('/api/staff/plans',{data:{id:plan.id,revision:plan.revision,productId:'signal',name:'古い変更',defaultLimits:{sns_accounts:8},isActive:true}})).status()).toBe(409);
  const employees=await (await owner.get('/api/staff/staff')).json(),viewer=employees.find((e:{email:string})=>e.email==='staff6@example.com');
  expect((await owner.post('/api/staff/staff',{data:{userId:viewer.user_id,role:'viewer',status:'active',products:['fixture-other']}})).status()).toBe(200);
  const scoped=await staff(playwright,'e2e-staff-6');expect((await scoped.get('/api/staff/catalog')).status()).toBe(401);
  await context.clearCookies();await context.addCookies([{name:'kg_session',value:'e2e-scoped-main-fresh-6',url:base}]);
- await page.goto('/login?intent=staff');await expect(page).toHaveURL(/\/staff$/);
+ await page.goto('/login?intent=staff');await expect(page).toHaveURL(/\/staff\/contracts$/);
  const catalog=await (await page.request.get('/api/staff/catalog')).json();expect(catalog.products.map((p:{id:string})=>p.id)).toEqual(['fixture-other']);expect(catalog.plans).toHaveLength(0);
  await scoped.dispose();await owner.dispose();
 });
 test('manager can authenticate with a real passkey while employee and plan settings stay hidden',async({page,context})=>{
  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
  await page.goto('/invite#token=e2e-manager-registration');await page.getByRole('button',{name:'スマホを使えない場合（このPCかセキュリティキーで登録）'}).click();await page.getByRole('button',{name:'この端末を登録',exact:true}).click();await expect(page.getByRole('heading',{name:'登録できました'})).toBeVisible();
- await page.goto('/login?intent=staff');await expect(page).toHaveURL(/\/staff$/);await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();await expect(page.getByRole('button',{name:'MOGCIAの社員',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'プランの設定',exact:true})).toHaveCount(0);
+ await page.goto('/login?intent=staff');await expect(page).toHaveURL(/\/staff\/contracts$/);await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();await expect(page.getByRole('button',{name:'MOGCIAの社員',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'プランの設定',exact:true})).toHaveCount(0);
 });
 test('plan defaults are editable per company and retirement leaves existing contracts unchanged',async({playwright,page,context})=>{
  const owner=await staff(playwright,'e2e-staff-1');await owner.post('/api/staff/plans',{data:{productId:'signal',name:'初期値テスト',defaultLimits:{sns_accounts:7},isActive:true}});

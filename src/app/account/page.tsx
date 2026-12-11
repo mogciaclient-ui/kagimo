@@ -11,7 +11,7 @@ export default async function Page(){
  // Employee settings live in the management console. Keep enrolled non-employees'
  // existing security-settings links working without granting employee access.
  if(!identity||(await query("SELECT 1 FROM staff WHERE user_id=$1 AND status='active'",[identity.user_id])).rowCount){
-  redirect(`${adminOrigin}/staff?section=account`);
+  redirect(`${adminOrigin}/staff/account`);
  }
  return <Account/>;
 }

@@ -1,0 +1,15 @@
+[Unit]
+Description=kagimo live gateway authorization
+After=network-online.target
+[Service]
+User=kagimo-gateway
+WorkingDirectory=/opt/kagimo
+EnvironmentFile=/etc/kagimo-gateway/authorize.env
+ExecStart=/usr/bin/node /opt/kagimo/infra/gateway/authorize.mjs
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target
