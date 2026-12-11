@@ -8,4 +8,7 @@ await query(await readFile(new URL('../db/005-operations.sql',import.meta.url),'
 await query(await readFile(new URL('../db/006-staff-onboarding.sql',import.meta.url),'utf8'));
 await query(await readFile(new URL('../db/007-social-account-limits.sql',import.meta.url),'utf8'));
 await query(await readFile(new URL('../db/008-milqa-identity.sql',import.meta.url),'utf8'));
+await query(await readFile(new URL('../db/009-milqa-session-window.sql',import.meta.url),'utf8'));
+await query(await readFile(new URL('../db/011-upmo-identity.sql',import.meta.url),'utf8'));
+await query(await readFile(new URL('../db/012-admin-integrations.sql',import.meta.url),'utf8'));
 console.log('Database schema is ready.');await closeDatabase();

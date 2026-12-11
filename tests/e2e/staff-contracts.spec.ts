@@ -32,12 +32,13 @@ test('owner manages audited contracts; usage stays product-scoped and cannot mov
  const saved=await owner.post('/api/staff/subscriptions',{data:{...edit,confirmBelowUsage:true}});expect(saved.status()).toBe(200);sub=await saved.json();expect(sub.starts_on).toBe('2026-01-01');
  detail=await (await owner.get(`/api/staff/organizations/${org.id}`)).json();expect(Number(detail.subscriptions[0].entitlements[0].usage)).toBe(3);
  expect((await owner.post('/api/staff/subscriptions',{data:{...edit,confirmBelowUsage:true}})).status()).toBe(409);
- await context.addCookies([{name:'kg_staff',value:'e2e-staff-1',url:base}]);await page.setViewportSize({width:390,height:844});await page.goto('/staff');await page.getByRole('button',{name:'MOGCIA',exact:true}).click();await expect(page.getByText('上限を超えています', {exact:false})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:'tmp/pdfs/staff-contracts-mobile.png',fullPage:true});
- for(const status of ['suspended','active','ended']){
+ await page.route('**/api/staff/products/signal/usage?*',route=>route.fulfill({json:{values:{sns_accounts:3},asOf:new Date().toISOString()}}));
+ await context.addCookies([{name:'kg_staff',value:'e2e-staff-1',url:base}]);await page.setViewportSize({width:390,height:844});await page.goto('/staff');await page.getByRole('button',{name:'MOGCIA',exact:true}).click();await expect(page.getByRole('progressbar',{name:'SNSアカウント',exact:true})).toHaveAttribute('aria-valuenow','100');await expect(page.getByText('SNSアカウント 3 / 2',{exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:'tmp/pdfs/staff-contracts-mobile.png',fullPage:true});
+ for(const status of ['suspended','active']){
   const response=await owner.post('/api/staff/subscription-state',{data:{id:sub.id,status,reason:'テスト',revision:sub.revision}});expect(response.status()).toBe(200);sub.revision++;
   const contract=await (await request.get(`/api/v1/organizations/${org.id}/subscriptions/signal`,{headers:{authorization:`Bearer ${token}`}})).json();expect(contract.can_login).toBe(status==='active');
  }
- expect((await owner.post('/api/staff/subscription-state',{data:{id:sub.id,status:'active',reason:'再開',revision:sub.revision}})).status()).toBe(409);
+ expect((await owner.post('/api/staff/subscription-state',{data:{id:sub.id,status:'ended',reason:'解約',revision:sub.revision}})).status()).toBe(403);
  const audit=await (await owner.get(`/api/staff/audit?organization=${org.id}`)).json();expect(audit.some((a:{before_value:unknown;after_value:unknown})=>a.before_value&&a.after_value)).toBeTruthy();
  await owner.dispose();
 });
@@ -45,7 +46,7 @@ test('registered staff passkey exchanges once into a separate admin session',asy
  let exchangeToken='';page.on('request',request=>{if(request.url().endsWith('/api/staff/exchange'))exchangeToken=request.postDataJSON().token;});
  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
  await page.goto('/invite#token=e2e-staff-registration');await page.getByRole('button',{name:'スマホを使えない場合（このPCかセキュリティキーで登録）'}).click();await page.getByRole('button',{name:'この端末を登録',exact:true}).click();await expect(page.getByRole('heading',{name:'登録できました'})).toBeVisible();
- await page.goto('/login?intent=staff');await expect(page).toHaveURL(/\/staff$/);await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();
+ await page.goto('/login?intent=staff');await expect(page).toHaveURL(/\/staff\/contracts$/);await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();
  expect(exchangeToken).toBeTruthy();expect((await page.request.post('/api/staff/exchange',{headers:{Origin:base},data:{token:exchangeToken}})).status()).toBe(401);
  const cookies=await context.cookies();expect(cookies.some(c=>c.name==='kg_staff'&&c.httpOnly)).toBeTruthy();
 });

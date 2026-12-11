@@ -14,7 +14,7 @@ test('public guidance is anonymous, responsive, and contains no authentication c
  }
  expect(requests.some(url=>url.includes('/api/login/'))).toBeFalsy();
  await page.goto('/');await expect(page.locator('.public-steps ol > li')).toHaveCount(3);await expect(page.locator('.public-promises ul > li')).toHaveCount(4);
- await page.getByRole('link',{name:'MOGCIAの管理画面を開く'}).click();await expect(page).toHaveURL(/\/staff$/);
+ await page.getByRole('link',{name:'MOGCIAの管理画面を開く'}).click();await expect(page).toHaveURL(/\/staff\/contracts$/);
  await page.goto('/security');await expect(page.locator('.public-safety-rules > li')).toHaveCount(5);await expect(page.locator('.public-address-examples a')).toHaveCount(0);
 });
 test('only the three guidance pages can be indexed; authentication links to guidance',async({page,request})=>{

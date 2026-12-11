@@ -1,8 +1,10 @@
+import {revokeExternalUserGrants} from './external-access';
 import type {PoolClient} from 'pg';
 
 // Call inside the same transaction that creates the replacement invitation.
 export async function revokeAuthentication(db:PoolClient,userId:string){
  await db.query('SELECT id FROM users WHERE id=$1 FOR UPDATE',[userId]);
+ await revokeExternalUserGrants(db as any,userId);
  await db.query('UPDATE credentials SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[userId]);
  await db.query('UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[userId]);
  await db.query('UPDATE staff_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',[userId]);

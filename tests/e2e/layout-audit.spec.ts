@@ -25,7 +25,7 @@ for(const width of [320,390,768,1440]){
   await page.goto(qr!.data);await expect(page.getByLabel('PCに表示されている2桁の番号を入力',{exact:true})).toBeVisible();await capture('approval');
   await page.goto('/staff');await expect(page.getByRole('button',{name:'会社を追加 ＋'})).toBeVisible();await capture('staff-companies');
   await page.getByRole('button',{name:'会社を追加 ＋'}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.screenshot({path:testInfo.outputPath(`staff-modal-${width}.png`),fullPage:true});await page.getByRole('button',{name:'キャンセル',exact:true}).click();
-  for(const label of ['操作の記録','プランの設定','MOGCIAの社員','自分の端末と履歴']){
+  for(const label of ['操作の記録','プロダクト','MOGCIAの社員','自分の端末と履歴']){
    await page.getByRole('navigation',{name:'MOGCIA管理メニュー'}).getByRole('button',{name:label,exact:true}).click();
    if(label==='自分の端末と履歴')await expect(page.getByRole('heading',{name:'登録済みの鍵'})).toBeVisible();
    await capture(`staff-${label}`);

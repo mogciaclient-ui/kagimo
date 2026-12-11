@@ -1,0 +1,48 @@
+import {test,expect} from '@playwright/test';
+const base='http://localhost:43827';
+test('staff URLs separate contracts, products, product plans and developer integrations',async({page,context,request})=>{
+ await context.addCookies([{name:'kg_staff',value:'e2e-staff-1',url:base}]);
+ await page.goto('/staff');await expect(page).toHaveURL(/\/staff\/contracts$/);await expect(page.getByRole('heading',{name:'契約',exact:true})).toBeVisible();
+ const nav=page.getByRole('navigation',{name:'MOGCIA管理メニュー'});await expect(nav.getByRole('button')).toHaveText(['契約','プロダクト','操作の記録','自分の端末と履歴','MOGCIAの社員','連携設定（開発者向け）']);
+ await expect(page.getByRole('button',{name:'Signalを再取得'})).toHaveCount(0);await expect(page.getByRole('columnheader',{name:'Signalの状況'})).toHaveCount(0);
+ await nav.getByRole('button',{name:'プロダクト',exact:true}).click();await expect(page).toHaveURL(/\/staff\/products$/);await expect(page.getByRole('heading',{name:'プロダクト',exact:true})).toBeVisible();
+ await page.locator('a[href="/staff/products/signal"]').click();
+ await expect(page).toHaveURL(/\/staff\/products\/signal$/);await page.getByRole('button',{name:'プラン',exact:true}).click();await expect(page.getByText('この変更は既存の契約には反映されません',{exact:false})).toBeVisible();
+ await page.reload();await expect(page.getByRole('heading',{name:/Signal/}).first()).toBeVisible();
+ await page.goto('/staff/integrations/new');await page.getByRole('button',{name:'次へ'}).click();await page.getByLabel('名前',{exact:true}).fill('Browser CRM');await page.getByLabel('識別名').fill('browser-crm');await page.getByLabel('戻り先URL').fill('https://external.example/callback');await page.getByRole('button',{name:'接続情報を登録'}).click();
+ await expect(page.getByRole('heading',{name:'今回だけ表示するsecret'})).toBeVisible();await expect(page.getByRole('heading',{name:'接続テスト',exact:true})).toBeVisible();
+ const catalog=await (await context.request.get('/api/staff/catalog')).json();expect(catalog.products.find((p:any)=>p.id==='browser-crm').status).toBe('suspended');
+ await page.getByRole('button',{name:'接続テストを実行'}).click();await expect(page.locator('p[role="alert"]')).toContainText('INTEGRATION_ALLOWED_HOSTS');
+ await page.goto('/staff/products/browser-crm');await expect(page.getByRole('heading',{name:'Browser CRM',exact:true}).first()).toBeVisible();await page.getByRole('button',{name:'同期履歴',exact:true}).click();await expect(page.getByRole('cell',{name:'エラー',exact:true})).toBeVisible();
+ expect((await request.post('/api/staff/integrations',{headers:{origin:base,cookie:'kg_staff=e2e-staff-2'},data:{}})).status()).toBe(403);
+ await page.screenshot({path:'test-results/admin-product-sync-history.png',fullPage:true});
+});
+test('company contract copies plan limits once and manages only its own contract users',async({page,context})=>{
+ await context.addCookies([{name:'kg_staff',value:'e2e-staff-1',url:base}]);
+ const headers={origin:base};
+ const catalog=await (await context.request.get('/api/staff/catalog')).json();
+ const defaults=Object.fromEntries(catalog.definitions.filter((d:any)=>d.product_id==='signal').map((d:any)=>[d.key,3]));
+ expect((await context.request.post('/api/staff/plans',{headers,data:{productId:'signal',name:'Renewal starter',defaultLimits:defaults,isActive:true}})).status()).toBe(200);
+ const plans=await (await context.request.get('/api/staff/plans')).json(),plan=plans.find((p:any)=>p.name==='Renewal starter');
+ const companies=await (await context.request.get('/api/staff/organizations')).json(),company=companies.find((o:any)=>o.name==='Isolation A');
+ await page.goto(`/staff/contracts/${company.id}`);await page.getByRole('button',{name:'＋プロダクトを追加'}).click();
+ const dialog=page.getByRole('dialog');await dialog.getByRole('combobox',{name:'プロダクト',exact:true}).selectOption('signal');await dialog.getByRole('combobox',{name:'プラン',exact:true}).selectOption(plan.id);await dialog.getByRole('button',{name:'契約を保存'}).click();await expect(dialog).toHaveCount(0);
+ let detail=await (await context.request.get(`/api/staff/organizations/${company.id}`)).json(),contract=detail.subscriptions.find((s:any)=>s.product_id==='signal');expect(contract.plan_id).toBe(plan.id);expect(contract.entitlements.every((e:any)=>Number(e.limit)===3)).toBe(true);
+ const changed=Object.fromEntries(Object.keys(defaults).map(key=>[key,99]));expect((await context.request.post('/api/staff/plans',{headers,data:{id:plan.id,revision:plan.revision,productId:'signal',name:plan.name,defaultLimits:changed,isActive:true}})).status()).toBe(200);
+ detail=await (await context.request.get(`/api/staff/organizations/${company.id}`)).json();expect(detail.subscriptions.find((s:any)=>s.id===contract.id).entitlements.every((e:any)=>Number(e.limit)===3)).toBe(true);
+ await page.getByText('利用者 0人',{exact:true}).click();const member=detail.members.find((m:any)=>m.name==='isolation-shared');await page.getByLabel('会社のメンバー').selectOption(member.id);await page.getByRole('button',{name:'利用者を追加',exact:true}).click();await expect(page.getByText('利用者 1人',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'利用者を削除',exact:true}).click();await expect(page.getByText('利用者 0人',{exact:true})).toBeVisible();
+ await page.screenshot({path:'test-results/admin-contract-detail.png',fullPage:true});
+});
+test('ending a contract requires a fresh passkey ceremony bound to that contract',async({page,context})=>{
+ await context.addCookies([{name:'kg_staff',value:'e2e-termination-staff',url:base}]);
+ const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ await page.goto('/invite#token=e2e-termination-registration');await page.getByRole('button',{name:'スマホを使えない場合（このPCかセキュリティキーで登録）'}).click();await page.getByRole('button',{name:'この端末を登録',exact:true}).click();await expect(page.getByRole('heading',{name:'登録できました'})).toBeVisible();
+ const headers={origin:base};const companyResponse=await context.request.post('/api/staff/organizations',{headers,data:{name:'Termination company',productId:'signal'}});expect(companyResponse.status()).toBe(201);const company=(await companyResponse.json()).organization;
+ const catalog=await (await context.request.get('/api/staff/catalog')).json(),limits=Object.fromEntries(catalog.definitions.filter((d:any)=>d.product_id==='signal').map((d:any)=>[d.key,5]));
+ const saved=await context.request.post('/api/staff/subscriptions',{headers,data:{organizationId:company.id,productId:'signal',startsOn:'2026-01-01',endsOn:'',limits}});expect(saved.status()).toBe(200);const contract=await saved.json();
+ expect((await context.request.post('/api/staff/subscription-state',{headers,data:{id:contract.id,revision:contract.revision,status:'ended',reason:'No ceremony'}})).status()).toBe(403);
+ await page.goto(`/staff/contracts/${company.id}`);await page.getByRole('button',{name:'契約を終了',exact:true}).click();await page.getByRole('dialog').getByLabel('理由',{exact:true}).fill('本人確認後に解約');await page.getByRole('button',{name:'パスキーで本人確認して解約'}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
+ const detail=await (await context.request.get(`/api/staff/organizations/${company.id}`)).json();expect(detail.subscriptions.find((s:any)=>s.id===contract.id).status).toBe('ended');
+ expect((await context.request.post('/api/staff/subscription-state-options',{headers,data:{id:contract.id,revision:contract.revision}})).status()).toBe(409);
+});

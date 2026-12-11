@@ -75,6 +75,7 @@ export async function finishRegistration(response: RegistrationResponseJSON, dev
   // Reset invitations restore the key only, never permissions from an old snapshot.
   if(!i.reset_user_id)for(const [product,role] of Object.entries(i.roles)) await db.query(`INSERT INTO product_roles(membership_id,product,role) VALUES($1,$2,$3)
   ON CONFLICT(membership_id,product) DO UPDATE SET role=EXCLUDED.role`,[member.id,product,role]);
+  if((await db.query("SELECT to_regclass('contract_members') AS name")).rows[0]?.name)await db.query("INSERT INTO contract_members(contract_id,user_id,role) SELECT s.id,$1,r.role FROM subscriptions s JOIN product_roles r ON r.membership_id=$2 AND r.product=s.product_id WHERE s.organization_id=$3 AND s.status<>'ended' ON CONFLICT DO NOTHING",[user.id,member.id,i.organization_id]);
   const c=(await db.query(`INSERT INTO credentials(user_id,credential_id,public_key,sign_count,transports,device_name) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
   [user.id,credential.id,Buffer.from(credential.publicKey),credential.counter,JSON.stringify(credential.transports||[]),device.slice(0,100)])).rows[0];
   await db.query('UPDATE invitations SET used_at=now() WHERE id=$1',[i.id]);

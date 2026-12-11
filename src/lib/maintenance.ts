@@ -1,3 +1,4 @@
+import {dispatchLogoutJobs} from './backchannel-logout';
 import type {Pool} from 'pg';
 import {getPool} from './db';
 import {dispatchWebhooks} from './webhook-delivery';
@@ -14,7 +15,9 @@ export async function runMaintenance(pool:Pick<Pool,'connect'>|undefined=undefin
   await db.query(`WITH expired AS (UPDATE login_requests SET status='expired' WHERE (status IN ('pending','scanned') AND expires_at<=now()) OR (status='approved' AND approved_at<=now()-interval '30 seconds') RETURNING id,user_id) INSERT INTO audit_logs(action,target,user_id) SELECT 'login.expired',id::text,user_id FROM expired`);
   for(const sql of ["DELETE FROM login_requests WHERE created_at<now()-interval '30 days'",'DELETE FROM webauthn_challenges WHERE expires_at<now()','DELETE FROM rate_limits WHERE reset_at<now()','DELETE FROM oidc_store WHERE expires_at<now()','DELETE FROM enrollment_transfers WHERE expires_at<now()','DELETE FROM device_enrollments WHERE expires_at<now()','DELETE FROM staff_exchanges WHERE expires_at<now()','DELETE FROM product_api_tokens WHERE expires_at<now()',"DELETE FROM staff_sessions WHERE created_at<now()-interval '30 days'","DELETE FROM maintenance_runs WHERE started_at<now()-interval '30 days'"])await db.query(sql);
   await db.query("UPDATE mail_outbox SET delivery_status='failed',attempts=10,last_error_code='send_interrupted' WHERE delivery_status='sending' AND created_at<now()-interval '5 minutes'");
+  await db.query("DELETE FROM usage_snapshots WHERE received_at<now()-interval '5 minutes'");
   await dispatchWebhooks(db);
+  if((await db.query("SELECT to_regclass('logout_jobs') AS table_name")).rows[0]?.table_name)await dispatchLogoutJobs(db as any);
   const rows=(await db.query("SELECT id,recipient,subject,html FROM mail_outbox WHERE sent_at IS NULL AND attempts<10 AND delivery_status='pending' AND next_attempt_at<=now() ORDER BY created_at LIMIT 5")).rows;
   for(const mail of rows){if(Date.now()>deadline)break;if(await deliverQueuedMail(db,mail,send))result.mailSent++;else result.mailFailed++;}
   const sent=(await db.query("SELECT id,provider_id FROM mail_outbox WHERE provider_id IS NOT NULL AND delivered_at IS NULL AND delivery_status NOT IN ('bounced','complained','failed','canceled') AND (last_checked_at IS NULL OR last_checked_at<now()-interval '5 minutes') AND created_at>now()-interval '7 days' ORDER BY last_checked_at NULLS FIRST LIMIT 3")).rows;

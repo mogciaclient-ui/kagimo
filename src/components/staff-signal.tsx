@@ -14,11 +14,12 @@ export function useSignalManagement(ids:string[],detail=false){
  const [revision,setRevision]=useState(0);
  useEffect(()=>{
   if(!ids.length)return;
-  let active=true;setState({key,result:null});
+  let active=true,timedOut=false;setState({key,result:null});
+  const timer=setTimeout(()=>{timedOut=true;if(active)setState({key,result:{status:'unavailable',items:[],asOf:null,requestIds:[]}});},30000);
   const path=detail?`staff/signal/organizations/${encodeURIComponent(ids[0])}`:'staff/signal/organizations';
-  void api<SignalReadResult>(path,detail?undefined:{organizationIds:ids}).then(result=>{if(active)setState({key,result});})
-   .catch(()=>{if(active)setState({key,result:{status:'unavailable',items:[],asOf:null,requestIds:[]}});});
-  return()=>{active=false;};
+  void api<SignalReadResult>(path,detail?undefined:{organizationIds:ids}).then(result=>{if(active&&!timedOut)setState({key,result});})
+   .catch(()=>{if(active)setState({key,result:{status:'unavailable',items:[],asOf:null,requestIds:[]}});}).finally(()=>clearTimeout(timer));
+  return()=>{active=false;clearTimeout(timer);};
   // The stable key includes every organization ID and the detail/list mode.
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[key,revision]);

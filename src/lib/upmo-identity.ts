@@ -1,0 +1,64 @@
+import {query} from './db';
+import {hash} from './core';
+export const UPMO_ACR='urn:kagimo:acr:webauthn-uv';
+export const UPMO_AMR=['webauthn','user_verification'];
+type DB={query:(sql:string,values?:unknown[])=>Promise<{rows:any[];rowCount:number|null}>};
+const defaultDB={query};
+export function upmoClient(env:NodeJS.ProcessEnv=process.env){
+ if(env.UPMO_OIDC_ENABLED!=='1')return null;
+ const clientId=env.UPMO_CLIENT_ID||'upmo';
+ if(clientId!=='upmo'||clientId===(env.SIGNAL_CLIENT_ID||'signal')||clientId===(env.MILQA_CLIENT_ID||'milqa'))throw Error('Invalid dedicated upmo client');
+ const callback=new URL(env.UPMO_REDIRECT_URI||'');
+ if(callback.username||callback.password||callback.search||callback.hash||callback.pathname!=='/api/auth/callback'||(callback.protocol!=='https:'&&!(env.NODE_ENV!=='production'&&callback.protocol==='http:'&&['localhost','127.0.0.1'].includes(callback.hostname))))throw Error('Invalid exact upmo callback');
+ return {client_id:clientId,redirect_uris:[callback.href],response_types:['code'] as const,grant_types:['authorization_code'] as const,token_endpoint_auth_method:'none' as const,application_type:'web' as const,scope:'openid profile email'};
+}
+// A bad optional upmo setting must never take the existing Signal provider down.
+export function optionalUpmoClient(env:NodeJS.ProcessEnv=process.env){
+ try{return upmoClient(env);}catch{return null;}
+}
+// Lookup the provider-owned interaction. Never trust a browser-supplied product/client/callback.
+export async function upmoInteraction(uid:string|null|undefined,db:DB=defaultDB,env:NodeJS.ProcessEnv=process.env){
+ const client=optionalUpmoClient(env);if(!uid||!client)return null;
+ const row=(await db.query("SELECT payload FROM oidc_store WHERE model='Interaction' AND id=$1 AND expires_at>now()",[uid])).rows[0];
+ const params=row?.payload?.params;
+ if(params?.client_id!==client.client_id||!client.redirect_uris.includes(params.redirect_uri))return null;
+ return {uid,clientId:client.client_id,product:'upmo' as const,redirect:params.redirect_uri as string};
+}
+export async function upmoAccess(subject:string,db:DB=defaultDB,allowMobileOnly=true){
+ const user=(await db.query("SELECT id,name,email FROM users WHERE id=$1 AND status='active'",[subject])).rows[0];if(!user)return null;
+ // Platform staff and Signal owner are never an implicit company membership.
+ const suspended=(await db.query("SELECT 1 FROM staff WHERE user_id=$1 AND status<>'active'",[subject])).rowCount;if(suspended)return null;
+ const {rows}=await db.query(`SELECT o.id,o.name,p.role FROM memberships m JOIN organizations o ON o.id=m.organization_id
+ JOIN product_roles p ON p.membership_id=m.id AND p.product='upmo'
+ WHERE m.user_id=$1 AND m.status='active' AND o.status='active' AND (o.auth_policy='all' OR $2) AND EXISTS(
+ SELECT 1 FROM subscriptions s WHERE s.organization_id=o.id AND s.product_id='upmo' AND s.status IN ('active','trial')
+ AND s.starts_on<=(now() AT TIME ZONE 'Asia/Tokyo')::date AND (s.ends_on IS NULL OR s.ends_on>=(now() AT TIME ZONE 'Asia/Tokyo')::date)) ORDER BY o.id`,[subject,allowMobileOnly]);
+ if(!rows.length)return null;
+ return {user,organizations:rows as {id:string;name:string;role:'owner'|'editor'|'approver'|'viewer'}[]};
+}
+// Called only after verifyAuthenticationResponse(requireUserVerification:true), never registration or cookie reuse.
+export async function bindUpmoSession(token:string,uid:string,verifiedAt:Date,db:DB=defaultDB,viaQR=false){
+ const result=await db.query(`INSERT INTO upmo_session_proofs(session_id,interaction_uid,verified_at,via_qr)
+ SELECT id,$2,$3,$4 FROM sessions WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now()
+ AND $3::timestamptz>now()-interval '60 seconds' AND $3::timestamptz<=now()
+ RETURNING session_id`,[hash(token),uid,verifiedAt,viaQR]);
+ if(!result.rowCount)throw Error('No fresh verified upmo ceremony');
+}
+export async function upmoSession(token:string,uid:string,db:DB=defaultDB){
+ return (await db.query(`SELECT s.id,s.user_id,p.verified_at,p.via_qr,s.kind FROM sessions s JOIN upmo_session_proofs p ON p.session_id=s.id
+ JOIN credentials c ON c.id=s.credential_id AND c.user_id=s.user_id JOIN users u ON u.id=s.user_id
+ WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND c.revoked_at IS NULL AND u.status='active'
+ AND p.interaction_uid=$2 AND p.verified_at>now()-interval '60 seconds' AND p.verified_at<=now()`,[hash(token),uid])).rows[0]||null;
+}
+export async function upmoClaims(subject:string,grantId:string|undefined,db:DB=defaultDB){
+ if(!grantId)return null;
+ const proof=(await db.query(`UPDATE upmo_oidc_grants g SET last_seen_at=now() FROM sessions s JOIN upmo_session_proofs p ON p.session_id=s.id
+ JOIN credentials c ON c.id=s.credential_id AND c.user_id=s.user_id JOIN users u ON u.id=s.user_id
+ WHERE g.session_id=s.id AND g.grant_id=$1 AND s.user_id=$2 AND s.revoked_at IS NULL AND s.expires_at>now() AND c.revoked_at IS NULL AND u.status='active'
+ AND g.verified_at>now()-interval '10 minutes' AND g.verified_at<=now()
+ AND g.last_seen_at>now()-interval '10 minutes' AND g.last_seen_at<=now()
+ RETURNING g.verified_at,p.via_qr,s.kind`,[grantId,subject])).rows[0];
+ if(!proof)return null;
+ const access=await upmoAccess(subject,db,proof.via_qr||proof.kind==='mobile');if(!access)return null;
+ return {sub:access.user.id,name:access.user.name,email:access.user.email,email_verified:true};
+}
