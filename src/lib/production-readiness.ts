@@ -1,3 +1,4 @@
+import {upmoClient} from './upmo-identity';
 import {milqaClient} from './milqa-identity';
 import {createPrivateKey} from 'node:crypto';
 export type ReadinessCheck={name:string;ok:boolean;requirement:string};
@@ -30,5 +31,6 @@ export function productionReadiness(env:NodeJS.ProcessEnv):ReadinessCheck[]{
  add('OIDC_JWKS',jwks,'2048ビット以上のRS256署名秘密鍵・固有kidを持つJWKS');
  if(env.WEBHOOK_SECRET_SIGNAL)add('WEBHOOK_SECRET_SIGNAL',configured(env.WEBHOOK_SECRET_SIGNAL)&&env.WEBHOOK_SECRET_SIGNAL.length>=43,'Signal受信側と一致する32バイト以上のランダムなWebhook署名鍵');
  if(env.MILQA_OIDC_ENABLED==='1'){let valid=false;try{valid=Boolean(milqaClient(env));}catch{}add('MILQA_REDIRECT_URI',valid,'milqa専用クライアントと完全一致するHTTPS callback（Signalとは別）');}
+ if(env.UPMO_OIDC_ENABLED==='1'){let valid=false;try{valid=Boolean(upmoClient(env));}catch{}add('UPMO_REDIRECT_URI',valid,'upmo専用クライアントの完全一致HTTPS callback（Signal/milqaとは別）');}
  return checks;
 }

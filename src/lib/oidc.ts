@@ -2,6 +2,7 @@ import Provider, {errors} from 'oidc-provider';
 import type { AdapterPayload, Configuration } from 'oidc-provider';
 import {query} from './db';
 import {signalAccess} from './signal-access';
+import {optionalUpmoClient,upmoAccess,upmoClaims} from './upmo-identity';
 import {optionalMilqaClient,milqaAccess,milqaClaims} from './milqa-identity';
 export class PostgresAdapter {
  constructor(private model:string){}
@@ -21,21 +22,30 @@ export function createProvider(issuer:string) {
  if(!redirect)throw new Error('SIGNAL_REDIRECT_URI is required');
  if(process.env.NODE_ENV==='production' && !redirect.startsWith('https://'))throw new Error('Signal callback must use HTTPS');
  const milqa=optionalMilqaClient();
+ const upmo=optionalUpmoClient();
  const config:Configuration={
   adapter:PostgresAdapter,
-  clients:[{client_id:clientId,redirect_uris:[redirect],response_types:['code'],grant_types:['authorization_code','refresh_token'],token_endpoint_auth_method:'none',application_type:'web'},...(milqa?[milqa]:[])],
+  clients:[{client_id:clientId,redirect_uris:[redirect],response_types:['code'],grant_types:['authorization_code','refresh_token'],token_endpoint_auth_method:'none',application_type:'web'},...(milqa?[milqa]:[]),...(upmo?[upmo]:[])],
   cookies:{keys:process.env.OIDC_COOKIE_KEYS.split(','),long:{secure:issuer.startsWith('https:'),httpOnly:true,sameSite:'lax'},short:{secure:issuer.startsWith('https:'),httpOnly:true,sameSite:'lax'}},
   jwks:JSON.parse(process.env.OIDC_JWKS),
   features:{devInteractions:{enabled:false},revocation:{enabled:true},...(milqa?{claimsParameter:{enabled:true}}:{})},
   pkce:{required:()=>true},
   scopes:['openid','profile','email','offline_access',...(milqa?['milqa']:[])],
-  issueRefreshToken:(_ctx,client,code)=>client.clientId!==milqa?.client_id&&code.scope?.split(' ').includes('offline_access')===true,
+  issueRefreshToken:(_ctx,client,code)=>client.clientId!==upmo?.client_id&&client.clientId!==milqa?.client_id&&code.scope?.split(' ').includes('offline_access')===true,
   rotateRefreshToken:true,
   claims:{openid:['sub','auth_time'],profile:['name','organizations','platform_role'],email:['email','email_verified'],...(milqa?{milqa:['milqa','role']}:{} )},
   ttl:{AccessToken:(_ctx,_token,client)=>milqa && client.clientId===milqa.client_id?3600:600,IdToken:(_ctx,_token,client)=>milqa && client.clientId===milqa.client_id?3600:600,RefreshToken:43200,AuthorizationCode:60,Interaction:600,Session:43200,Grant:43200},
   routes:{authorization:'/oidc/auth',token:'/oidc/token',userinfo:'/oidc/me',jwks:'/oidc/jwks',end_session:'/oidc/session/end',revocation:'/oidc/token/revocation'},
   interactions:{url:(_ctx,interaction)=>`/interaction/${interaction.uid}`},
   async findAccount(_ctx,sub,token) {
+   if(upmo&&_ctx.oidc.client?.clientId===upmo.client_id){
+    if(!await upmoAccess(sub))return undefined;
+    return {accountId:sub,async claims(){
+     const current=await upmoClaims(sub,token?.grantId||_ctx.oidc.grant?.jti);
+     if(!current)throw new errors.InvalidGrant('upmo access or verified ceremony is no longer valid');
+     return current;
+    }};
+   }
    if(milqa&&_ctx.oidc.client?.clientId===milqa.client_id){
     if(!await milqaAccess(sub))return undefined;
     return {accountId:sub,async claims(){

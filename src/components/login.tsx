@@ -5,7 +5,7 @@ import {Brand,Mark} from './brand';
 import {AuthFrame} from './auth-frame';
 import {api,errorMessage} from '@/lib/client';
 type RequestData={id:string;number:number;qr:string;expiresAt:string;product:string;returnDomain?:string};
-export function Login({intent='service',forceReauth=false,expectedProduct}:{intent?:'account'|'service'|'staff';forceReauth?:boolean;expectedProduct?:'milqa'}){
+export function Login({intent='service',forceReauth=false,expectedProduct}:{intent?:'account'|'service'|'staff';forceReauth?:boolean;expectedProduct?:'milqa'|'upmo'}){
  const [tab,setTab]=useState<'qr'|'pc'>(intent!=='service'?'pc':'qr');const [request,setRequest]=useState<RequestData|null>(null);
  const [status,setStatus]=useState('pending');const [seconds,setSeconds]=useState(60);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
  const [checkingSession,setCheckingSession]=useState(intent==='staff'&&!forceReauth);
