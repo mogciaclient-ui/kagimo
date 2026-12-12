@@ -10,7 +10,7 @@ import {useUrlFragment} from '@/lib/use-url-fragment';
 type Invite={name:string;email:string;organization:string;roles:Record<string,string>;policy:string};
 type Tokens={token:string;transfer:string};
 type Transfer={qr:string;expiresAt:string};
-const productNames:Record<string,string>={signal:'Signal.',selmo:'selmo.',roomly:'Roomly'};
+const productNames:Record<string,string>={milqa:'milqa.',signal:'Signal.',selmo:'selmo.',roomly:'Roomly'};
 export function Invitation(){
  const fragment=useUrlFragment();
  const [tokens,setTokens]=useState<Tokens>({token:'',transfer:''}),[info,setInfo]=useState<Invite|null>(null),[transfer,setTransfer]=useState<Transfer|null>(null);
