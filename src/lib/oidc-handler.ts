@@ -25,7 +25,7 @@ export async function handleIdentity(req:IncomingMessage,res:ServerResponse){
   if(url.pathname.startsWith('/interaction/')) {
    if(!provider){res.writeHead(503);res.end('OIDC is not configured');return true;}
    const details=await provider.interactionDetails(req,res);const uid=details.uid;
-   const loginLocation=details.params.client_id===optionalMilqaClient()?.client_id?'/login?product=milqa':'/login';
+   const loginURL=new URL(details.params.client_id===optionalMilqaClient()?.client_id?'/login?product=milqa':'/login',origin);if(details.params.display==='popup')loginURL.searchParams.set('pc','1');const loginLocation=loginURL.pathname+loginURL.search;
    const jar=Object.fromEntries((req.headers.cookie||'').split(';').map(c=>{const i=c.indexOf('=');return [c.slice(0,i).trim(),decodeURIComponent(c.slice(i+1))];}));
    if(url.pathname===`/interaction/${uid}/finish`) {
     if(req.method!=='GET'||readInteraction(jar.kg_interaction)!==uid){res.writeHead(403);res.end('Invalid interaction');return true;}

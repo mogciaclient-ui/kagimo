@@ -5,8 +5,8 @@ import {Brand,Mark} from './brand';
 import {AuthFrame} from './auth-frame';
 import {api,errorMessage} from '@/lib/client';
 type RequestData={id:string;number:number;qr:string;expiresAt:string;product:string;returnDomain?:string};
-export function Login({intent='service',forceReauth=false,expectedProduct}:{intent?:'account'|'service'|'staff';forceReauth?:boolean;expectedProduct?:'milqa'}){
- const [tab,setTab]=useState<'qr'|'pc'>(intent!=='service'?'pc':'qr');const [request,setRequest]=useState<RequestData|null>(null);
+export function Login({intent='service',forceReauth=false,expectedProduct,initialMethod,service}:{intent?:'account'|'service'|'staff';forceReauth?:boolean;expectedProduct?:'milqa';initialMethod?:'qr'|'pc';service?:{name:string;returnDomain:string}}){
+ const [tab,setTab]=useState<'qr'|'pc'>(initialMethod||(intent!=='service'?'pc':'qr'));const [request,setRequest]=useState<RequestData|null>(null);
  const [status,setStatus]=useState('pending');const [seconds,setSeconds]=useState(60);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
  const [checkingSession,setCheckingSession]=useState(intent==='staff'&&!forceReauth);
  const continuation=useRef<Promise<{redirect:string}>|null>(null);
@@ -24,7 +24,7 @@ export function Login({intent='service',forceReauth=false,expectedProduct}:{inte
   try{const data=await api<RequestData>('login/create',expectedProduct?{product:expectedProduct}:{});if(mounted.current){setRequest(data);setSeconds(60);}}
   catch(e){if(mounted.current)setError(errorMessage(e));}finally{creating.current=false;}
  },[expectedProduct]);
- useEffect(()=>{mounted.current=true;if(intent==='service')void create();return()=>{mounted.current=false;};},[create,intent]);
+ useEffect(()=>{mounted.current=true;if(intent==='service'&&initialMethod!=='pc')void create();return()=>{mounted.current=false;};},[create,intent,initialMethod]);
  useEffect(()=>{
   if(!request)return;let cancelled=false;let timer:ReturnType<typeof setTimeout>;
   const poll=async()=>{
@@ -47,18 +47,18 @@ export function Login({intent='service',forceReauth=false,expectedProduct}:{inte
   const {startAuthentication}=await import('@/lib/passkeys');const options=await api('login/options',{intent,...(expectedProduct?{product:expectedProduct}:{})});
   const response=await startAuthentication({optionsJSON:options});const result=await api<{redirect:string}>('login/verify',{response});window.location.assign(result.redirect);
  }catch(e){setError(errorMessage(e));}finally{setBusy(false);}}
- const product=request?.product||'確認中';
+ const product=request?.product||service?.name||'確認中';
  if(checkingSession)return <AuthFrame centered><h1>管理画面へ移動しています</h1><p role="status">このブラウザの本人確認を確認しています</p></AuthFrame>;
  return <main className="reference-login">
   <section className="reference-sidebar" aria-labelledby="login-title">
    <header className="reference-brand"><Brand/></header>
    <div className="reference-intro">
     <div className="reference-product">{intent==='staff'?'MOGCIA社員専用':intent==='account'?'マイページ':'ログイン先：'} <strong>{intent!=='service'?'kagimo.':product}</strong></div>
-    <h1 id="login-title">{intent!=='service'?<>{intent==='staff'?'MOGCIAの管理画面を':'マイページを'}<br/>開く</>:<><span>スマホで読み取って</span><span>ログイン</span></>}</h1>
-    <p>{intent==='staff'?'社員として登録されたkagimo. IDで本人確認します':intent!=='service'?'登録済みのパスキーで本人確認すると、ご自身の端末やログイン履歴を確認できます':'パスワードは使いません 表示されたQRをスマホで読み取り、顔認証・指紋・PINなどで本人確認すると、このPCでログインできます'}</p>
+    <h1 id="login-title">{intent!=='service'?<>{intent==='staff'?'MOGCIAの管理画面を':'マイページを'}<br/>開く</>:tab==='pc'?<><span>パスキーで</span><span>本人確認</span></>:<><span>スマホで読み取って</span><span>ログイン</span></>}</h1>
+    <p>{intent==='staff'?'社員として登録されたkagimo. IDで本人確認します':intent!=='service'?'登録済みのパスキーで本人確認すると、ご自身の端末やログイン履歴を確認できます':tab==='pc'?'登録済みのPCのパスキーやセキュリティキーで本人確認します。完了すると元のツールでログインできます':'パスワードは使いません 表示されたQRをスマホで読み取り、顔認証・指紋・PINなどで本人確認すると、このPCでログインできます'}</p>
    </div>
    <img className="reference-watermark" src="/logo.svg" alt="" aria-hidden="true"/>
-   <p className="reference-return">{request?.returnDomain?`${request.returnDomain} に戻ります`:'このPCでログインを完了します'}</p>
+   <p className="reference-return">{(request?.returnDomain||service?.returnDomain)?`${request?.returnDomain||service?.returnDomain} に戻ります`:'このPCでログインを完了します'}</p>
   </section>
   <section className="reference-workspace" aria-label="ログイン">
    <div className="reference-content">
@@ -79,7 +79,7 @@ export function Login({intent='service',forceReauth=false,expectedProduct}:{inte
      <ol className="reference-steps"><li><span aria-hidden="true">1</span>スマホの標準カメラでQRを読み取る</li><li><span aria-hidden="true">2</span>PCに出ている2桁の番号を入力する</li><li><span aria-hidden="true">3</span>顔認証・指紋・PINなどで承認する</li></ol>
     </section>:<section className="reference-pc" id="pc-login" aria-labelledby="pc-title"><h2 id="pc-title">{intent!=='service'?'登録した端末で本人確認':'このPCで本人確認'}</h2><div className="reference-pc-inner"><div className="large-mark"><Mark/></div><h3>{intent==='staff'?'社員として登録されたkagimo. IDで本人確認します':intent!=='service'?'登録済みのパスキー':'PCのパスキー・セキュリティキー'}</h3><p>{intent!=='service'?<>顔認証・指紋など、この端末に登録した<br/>パスキーで本人確認します</>:<>Touch ID・Windows Hello、または登録済みの<br/>セキュリティキーで本人確認します</>}</p><button className="primary" onClick={direct} disabled={busy}>{busy?'本人確認しています…':'パスキーでログイン'}<Mark type="arrow"/></button><p className="tiny">{intent!=='service'?<>登録したときと同じパスキーをお使いください<br/>利用できない場合はヘルプをご確認ください</>:<>会社で許可されている場合に利用できます<br/>共有PCではセキュリティキーをお使いください</>}</p></div></section>}
     {error?<div className="error" role="alert">{error}{!request&&tab==='qr'?<button onClick={create}>再試行</button>:null}</div>:null}
-    <footer className="reference-footer">{intent==='service'?<button className="reference-pc-link" onClick={()=>{setTab(tab==='qr'?'pc':'qr');setError('');}} aria-controls={tab==='qr'?'pc-login':'qr-login'}>{tab==='qr'?'このPCで認証する（PCのパスキー・セキュリティキー）':'QRコードでログインする'}</button>:null}<div className="reference-secured"><span>Secured by</span><Brand small/></div></footer><AuthSupport/>
+    <footer className="reference-footer">{intent==='service'?<button className="reference-pc-link" onClick={()=>{setTab(tab==='qr'?'pc':'qr');setError('');if(tab==='pc'&&!request)void create();}} aria-controls={tab==='qr'?'pc-login':'qr-login'}>{tab==='qr'?'このPCで認証する（PCのパスキー・セキュリティキー）':'QRコードでログインする'}</button>:null}<div className="reference-secured"><span>Secured by</span><Brand small/></div></footer><AuthSupport/>
    </div>
   </section>
  </main>;
