@@ -1,4 +1,5 @@
 import type {IncomingMessage,ServerResponse} from 'node:http';
+import {selectedSignalCompany,bindSignalCompanyGrant} from './signal-company';
 import {signalAccess} from './signal-access';
 import {createProvider} from './oidc';
 import {hash,origin,secure} from './core';
@@ -44,11 +45,24 @@ export async function handleIdentity(req:IncomingMessage,res:ServerResponse){
      if(externalRows.length>1){const escape=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end('<!doctype html><html lang="ja"><meta name="viewport" content="width=device-width, initial-scale=1"><title>会社を選択</title><h1>利用する会社を選んでください</h1>'+externalRows.map(row=>`<p><a href="/interaction/${encodeURIComponent(uid)}/finish?contract=${encodeURIComponent(row.contract_id)}">${escape(row.org_name)}</a></p>`).join('')+'</html>');return true;}
     }
     if(external?externalRows.length!==1:isUpmo?!await upmoAccess(s.user_id,undefined,s.via_qr||s.kind==='mobile'):isMilqa?!await milqaAccess(s.user_id,undefined,s.via_qr||s.kind==='mobile'):!await signalAccess(s.user_id)){res.writeHead(403);res.end(external?'このサービスを使う権限がありません':isUpmo?'No upmo access':isMilqa?'No milqa access':'No Signal access');return true;}
-    let grant=!external&&!isUpmo&&!isMilqa&&details.grantId?await provider.Grant.find(details.grantId):undefined;
-    if(!grant)grant=new provider.Grant({accountId:s.user_id,clientId:String(details.params.client_id)});
+    const isSignal=!external&&!isUpmo&&!isMilqa;
+    let signalOrganization;
+    if(isSignal){
+     const access=await signalAccess(s.user_id);
+     if(!access){res.writeHead(403);res.end('No Signal access');return true;}
+     signalOrganization=await selectedSignalCompany(uid,s.user_id,s.id,access.organizations);
+     if(!signalOrganization){
+      res.setHeader('Cache-Control','no-store');
+      if(req.headers.accept==='application/json'){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({status:'selection_required',organizations:access.organizations.map(o=>({id:o.id,name:o.name}))}));}
+      else{res.writeHead(303,{Location:'/login/company'});res.end();}return true;
+     }
+    }
+    // Every Signal login gets its own company-bound grant, including repeat logins.
+    const grant=new provider.Grant({accountId:s.user_id,clientId:String(details.params.client_id)});
     grant.addOIDCScope(String(details.params.scope||'openid'));
     if(isMilqa)grant.addOIDCClaims(['milqa','role']);
     const grantId=await grant.save();
+    if(isSignal)await bindSignalCompanyGrant(grantId,s.user_id,signalOrganization!.id);
     if(external){await query('INSERT INTO external_grants(grant_id,client_id,contract_id,user_id,session_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(grant_id) DO NOTHING',[grantId,external.client_id,externalRows[0].contract_id,s.user_id,s.id]);await query("INSERT INTO audit_logs(action,user_id,organization_id,product_id,target) VALUES('staff.external_login',$1,$2,$3,$4)",[s.user_id,externalRows[0].org_id,external.product_id,grantId]);}
     if(isUpmo){
      await query('INSERT INTO upmo_oidc_grants(grant_id,session_id,verified_at) VALUES($1,$2,$3)',[grantId,s.id,s.verified_at]);
