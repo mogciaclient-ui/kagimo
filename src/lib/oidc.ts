@@ -3,6 +3,7 @@ import type { AdapterPayload, Configuration } from 'oidc-provider';
 import {query} from './db';
 import {externalClient,externalClaims,externalAccess} from './external-access';
 import {verifyClientSecret} from './integration-security';
+import {signalGrantClaims} from './signal-company';
 import {signalAccess} from './signal-access';
 import {optionalUpmoClient,upmoAccess,upmoClaims} from './upmo-identity';
 import {optionalMilqaClient,milqaAccess,milqaClaims} from './milqa-identity';
@@ -68,13 +69,13 @@ export function createProvider(issuer:string) {
      return current;
     }};
    }
-   // Preserve the existing Signal account/claim path verbatim.
+   // Signal claims stay bound to the company chosen for this grant.
 
    const access=await signalAccess(sub);if(!access)return undefined;
    return {accountId:access.user.id,async claims(){
-    const current=await signalAccess(sub);
-    if(!current)return {sub,organizations:[]};
-    return {sub:current.user.id,name:current.user.name,email:current.user.email,email_verified:true,organizations:current.organizations,...(current.operator?{platform_role:'owner'}:{})};
+    const current=await signalGrantClaims(sub,token?.grantId||_ctx.oidc.grant?.jti);
+    if(!current)throw new errors.InvalidGrant('Selected Signal company access is no longer valid');
+    return current;
    }};
   },
  };

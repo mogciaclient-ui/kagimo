@@ -3,6 +3,7 @@ import {dispatchLogoutJobs} from '@/lib/backchannel-logout';
 import {externalInteraction,revokeExternalUserGrants} from '@/lib/external-access';
 import {upmoInteraction,upmoAccess,bindUpmoSession} from '@/lib/upmo-identity';
 import {milqaInteraction,milqaAccess,bindMilqaSession} from '@/lib/milqa-identity';
+import {saveSignalCompany} from '@/lib/signal-company';
 import {signalAccess} from '@/lib/signal-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
@@ -62,6 +63,11 @@ async function handler(req: NextRequest,method: 'GET'|'POST') {
   await rateLimit(`staff-continue:${ip(req)}`,30,60);
   const s=await session(false,true);
   return json({redirect:await staffRedirect(s.user_id,s.credential_id,new Date(s.auth_at))});
+ }
+ if(path==='login/company' && method==='POST') {
+  const jar=await cookies(),uid=readInteraction(jar.get('kg_interaction')?.value);
+  assert(uid,'Signalのログイン要求が期限切れです',403);
+  return json(await saveSignalCompany(uid,jar.get('kg_session')?.value||'',id(body.organizationId)));
  }
  if(path==='login/create' && method==='POST') {
   await rateLimit(`create:${ip(req)}`,30,60);

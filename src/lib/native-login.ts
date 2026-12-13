@@ -1,6 +1,6 @@
 // Shared server-side transport. OIDC code/PKCE/nonce validation remains in each tool's existing callback.
 import {randomBytes,createCipheriv,createDecipheriv} from 'node:crypto';
-export type NativeFlow={version:1;issuer:string;callback:string;clientId:string;state:string;requestId:string;cookies:Record<string,string>;expiresAt:string};
+export type NativeFlow={version:1;issuer:string;callback:string;clientId:string;state:string;requestId:string;cookies:Record<string,string>;expiresAt:string;resume?:string};
 export type NativeSettings={issuer:string;callback:string;clientId:string;origin:string};
 const fail=()=>new Error('本人確認を続けられません。QRを表示し直してください。');
 function local(url:URL){return process.env.NODE_ENV!=='production'&&url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname);}
@@ -13,7 +13,7 @@ async function boundedJSON(response:Response){
 }
 async function remote(flow:Pick<NativeFlow,'issuer'|'cookies'>,value:string|URL,body:unknown|undefined,fetcher:typeof fetch){
  const url=providerURL(value,flow.issuer);
- const response=await fetcher(url,{method:body===undefined?'GET':'POST',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{Origin:flow.issuer,Cookie:Object.entries(flow.cookies).map(([key,val])=>`${key}=${val}`).join(';'),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
+ const response=await fetcher(url,{method:body===undefined?'GET':'POST',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{Accept:'application/json',Origin:flow.issuer,Cookie:Object.entries(flow.cookies).map(([key,val])=>`${key}=${val}`).join(';'),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
  for(const cookie of response.headers.getSetCookie()){
   const pair=cookie.split(';')[0],index=pair.indexOf('=');if(index<1)continue;const name=pair.slice(0,index),val=pair.slice(index+1);
   if(!/^[\w.-]{1,100}$/.test(name)||val.length>2048||/[\r\n;]/.test(val))throw fail();
@@ -45,17 +45,27 @@ export async function beginNativeLogin(authorization:string|URL,settings:NativeS
  }
  throw fail();
 }
-export async function pollNativeLogin(flow:NativeFlow,settings:NativeSettings,id:string,fetcher:typeof fetch=fetch):Promise<{status:string;callback?:string}>{
+export async function pollNativeLogin(flow:NativeFlow,settings:NativeSettings,id:string,fetcher:typeof fetch=fetch):Promise<{status:string;callback?:string;organizations?:{id:string;name:string}[]}>{
  validateNativeFlow(flow,settings,id);
+ let next:URL;
+ if(flow.resume){next=providerURL(flow.resume,settings.issuer);}else{
  const state=await boundedJSON(await remote(flow,`/api/login/status?id=${encodeURIComponent(id)}`,undefined,fetcher));
  if(['expired','denied','completed'].includes(state.status))return {status:state.status==='completed'?'expired':state.status};
  if(['pending','scanned'].includes(state.status))return {status:Date.now()>Date.parse(flow.expiresAt)?'expired':state.status};
  if(state.status!=='approved')throw fail();
  const redeemed=await boundedJSON(await remote(flow,'/api/login/redeem',{id},fetcher));
- if(typeof redeemed.redirect!=='string')throw fail();let next=providerURL(redeemed.redirect,settings.issuer);
+ if(typeof redeemed.redirect!=='string')throw fail();next=providerURL(redeemed.redirect,settings.issuer);
+ }
  if(!next.pathname.startsWith('/interaction/'))throw fail();
  for(let i=0;i<8;i++){
-  const response=await remote(flow,next,undefined,fetcher),location=response.headers.get('location');if(![302,303].includes(response.status)||!location)throw fail();
+  const response=await remote(flow,next,undefined,fetcher);
+  if(response.status===200){
+   const selection=await boundedJSON(response);
+   if(selection.status!=='selection_required'||!Array.isArray(selection.organizations)||selection.organizations.length<2||selection.organizations.length>100||selection.organizations.some((o:any)=>typeof o.id!=='string'||typeof o.name!=='string'))throw fail();
+   flow.resume=next.href;
+   return {status:'selection_required',organizations:selection.organizations.map((o:any)=>({id:o.id,name:o.name}))};
+  }
+  const location=response.headers.get('location');if(![302,303].includes(response.status)||!location)throw fail();
   const target=new URL(location,settings.issuer),callback=new URL(settings.callback);
   if(target.origin===callback.origin&&target.pathname===callback.pathname){
    if(target.searchParams.getAll('state').length!==1||target.searchParams.get('state')!==flow.state||!target.searchParams.get('code')||target.searchParams.has('error'))throw fail();
@@ -86,14 +96,24 @@ export async function nativeAction(request:Request,adapter:NativeAdapter,fetcher
    return Response.json(result.public,{headers:{'Cache-Control':'no-store'}});
   }
   if(input.action==='cancel'){await adapter.write('',0);return Response.json({ok:true},{headers:{'Cache-Control':'no-store'}});}
-  if(input.action!=='poll'||typeof input.id!=='string')throw fail();
+  if(!['poll','select'].includes(input.action)||typeof input.id!=='string')throw fail();
   const stored=await adapter.read();if(!stored)throw fail();const raw=await adapter.reveal(stored);if(!raw.startsWith('kagimo-native-v1:'))throw fail();
   const flow=JSON.parse(raw.slice('kagimo-native-v1:'.length)) as NativeFlow;
+  validateNativeFlow(flow,adapter,input.id);
+  if(input.action==='select'){
+   if(!flow.resume||typeof input.organizationId!=='string'||input.organizationId.length>100)throw fail();
+   const selected=await boundedJSON(await remote(flow,'/api/login/company',{organizationId:input.organizationId},fetcher));
+   if(typeof selected.redirect!=='string'||providerURL(selected.redirect,adapter.issuer).href!==flow.resume)throw fail();
+  }
   const result=await pollNativeLogin(flow,adapter,input.id,fetcher);
+  if(result.status==='selection_required'){
+   const value=await adapter.protect('kagimo-native-v1:'+JSON.stringify(flow));if(value.length>3800)throw fail();
+   await adapter.write(value,Math.max(1,Math.ceil((Date.parse(flow.expiresAt)-Date.now())/1000)+30));
+  }
   if(result.status==='complete'){
    await adapter.finish(result.callback!);await adapter.write('',0);
   }
-  return Response.json({status:result.status},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({status:result.status,...(result.organizations?{organizations:result.organizations}:{})},{headers:{'Cache-Control':'no-store'}});
  }catch{return Response.json({error:'本人確認を完了できませんでした。QRを表示し直すか、PCの認証をやり直してください。'},{status:400,headers:{'Cache-Control':'no-store'}});}
 }
 export function popupResult(origin:string,state:string,ok:boolean,continuePath:string){
